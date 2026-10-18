@@ -41,7 +41,7 @@ export const UNIT_TYPES = {
     upkeep: 1,
     color: '#3fb950',
     icon: '▲',
-    desc: 'Быстрая, бьёт с дистанции.',
+    desc: 'Быстрая, бьёт с дистанции. Умеет овервотч.',
     ability: {
       id: 'dash',
       name: 'Рывок',
