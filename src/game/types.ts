@@ -106,14 +106,6 @@ export type PlayerProfile = {
   colonies: ColonyState[];
 };
 
-/** Состояние боя (пока только для заглушки) */
-export type BattleState = {
-  planetId: string;
-  opponent: 'bot' | 'player';
-  turn: number;
-  phase: 'idle' | 'attack' | 'choose' | 'resolve';
-};
-
 /** Константы правил */
 export const DECK_SIZE = 10;
 export const MAX_DECK_COUNT = 5;
@@ -136,3 +128,55 @@ export type ColonyState = {
 export const COLONY_MAX_HOURS = 24;        // максимум накопления дохода
 export const FLIGHT_CANCEL_REFUND = 0.5;   // возврат топлива при отмене
 export const SIMULATE_BOT_WIN = true;      // для v0.0.3 — тестовая победа
+
+/** Ячейка поля в бою */
+export type BattleCell = {
+  cardInstanceId: string;
+  defId: string;
+  currentHp: number;   // текущее здоровье (может быть < health)
+  currentAtk: number;  // текущая атака (учитывает бафы)
+  shields?: number;    // щит (для будущих версий)
+};
+
+/** Поле 5×5 — массив строк, где 0 — ближняя к базе строка */
+export type BattleField = BattleCell[][];
+
+/** Сторона боя */
+export type BattleSide = 'player' | 'enemy';
+
+/** База: 5 ячеек по столбцам */
+export type BaseState = number[]; // длина 5, hp каждой ячейки
+
+/** Состояние всего боя (живёт в памяти, не в AsyncStorage) */
+export type BattleState = {
+  planetId: string;
+  opponent: 'bot' | 'player';
+  turn: number;                 // номер хода (с 1)
+  phase: 'player_turn' | 'enemy_turn' | 'finished';
+  // Поля
+  playerField: BattleField;     // 5 строк × 5 столбцов, строка 0 — ближняя к базе игрока
+  enemyField: BattleField;      // 5 строк × 5 столбцов, строка 0 — ближняя к базе врага
+  playerBase: BaseState;        // hp по столбцам, 10 = макс
+  enemyBase: BaseState;
+  // Рука игрока (3 карты)
+  playerHand: string[];         // cardInstanceId, выбранные из колоды
+  // Колода на оставшийся бой (индекс раздачи)
+  drawPile: string[];           // оставшиеся cardInstanceId (не из руки и не из поля)
+  // Рука врага
+  enemyHand: string[];
+  // Результат
+  winner?: 'player' | 'enemy';
+  // Ресурсы, начисленные за бой
+  rewards?: {
+    credits: number;
+    food: number;
+    fuel: number;
+    stars: number; // сколько звёзд получит каждая уцелевшая карта
+  };
+};
+
+/** Константы боя */
+export const BASE_CELL_HP = 10;
+export const FIELD_SIZE = 5;
+export const HAND_SIZE = 3;
+export const ROW_UNLOCK_THRESHOLD = 2; // сколько занято в строке, чтобы открыть следующую

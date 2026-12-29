@@ -11,7 +11,7 @@ export default function RootLayout() {
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="battle" options={{ presentation: 'fullScreenModal' }} />
+        <Stack.Screen name="battle" />
         <Stack.Screen name="deck-editor" />
       </Stack>
     </SafeAreaProvider>

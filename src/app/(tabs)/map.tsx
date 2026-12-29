@@ -1,6 +1,8 @@
 // src/app/(tabs)/map.tsx
 import { useEffect, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Sheet } from '@/components/ui/sheet';
 import { ScreenShell } from '@/components/screen-shell';
 import { Panel } from '@/components/ui/panel';
 import { Button } from '@/components/ui/button';
@@ -79,10 +81,10 @@ export default function MapScreen() {
                       {p.colonyOwned
                         ? `🏛 Колония: +${p.colonyIncomePerHour} кр/ч`
                         : p.botDefeated
-                        ? '· Бот побеждён'
-                        : p.unlocked
-                        ? '· Доступен бот'
-                        : ''}
+                          ? '· Бот побеждён'
+                          : p.unlocked
+                            ? '· Доступен бот'
+                            : ''}
                     </ThemedText>
                   </View>
                   {p.unlocked ? (
@@ -113,33 +115,20 @@ export default function MapScreen() {
       </Panel>
 
       {/* Модалка с деталями */}
-      <Modal
-        visible={!!selected}
-        animationType="slide"
-        transparent
-        onRequestClose={() => setSelected(null)}
-      >
-        <View style={styles.modalBackdrop}>
-          <View
-            style={[
-              styles.modalCard,
-              { backgroundColor: theme.background, borderColor: theme.border },
-            ]}
-          >
-            {selected && (
-              <PlanetDetails
-                planet={selected}
-                onClose={() => setSelected(null)}
-              />
-            )}
-          </View>
-        </View>
-      </Modal>
+      <Sheet visible={!!selected} onClose={() => setSelected(null)}>
+        {selected && (
+          <PlanetDetails
+            planet={selected}
+            onClose={() => setSelected(null)}
+          />
+        )}
+      </Sheet>
     </ScreenShell>
   );
 }
 
 function PlanetDetails({ planet, onClose }: { planet: Planet; onClose: () => void }) {
+  const router = useRouter();
   const theme = useTheme();
   const profile = useProfileStore((s) => s.profile);
   const startFlight = useProfileStore((s) => s.startFlight);
@@ -224,10 +213,11 @@ function PlanetDetails({ planet, onClose }: { planet: Planet; onClose: () => voi
         )}
         {planet.unlocked && !profile.activeFlight && (
           <Button
-            label="В бой с ботом (v0.0.4)"
-            variant="ghost"
-            disabled
-            onPress={() => {}}
+            label="В бой с ботом"
+            onPress={() => {
+              onClose();
+              router.push({ pathname: '/battle', params: { planetId: planet.id, opponent: 'bot' } });
+            }}
           />
         )}
       </View>
