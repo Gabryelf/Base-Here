@@ -11,6 +11,7 @@ type Props = {
   field: BattleField;
   side: Side;
   onCellPress?: (row: number, col: number) => void;
+  onCellInfo?: (cell: BattleCell) => void;
   isCellTappable?: (row: number, col: number) => boolean;
   isCellHighlighted?: (row: number, col: number) => boolean;
 };
@@ -22,15 +23,11 @@ const RARITY_COLOR: Record<string, string> = {
   common: '#94a3b8',
 };
 
-/**
- * Сетка 5×5.
- * ВАЖНО: внутри ячеек НЕТ Text/ThemedText — только View.
- * Это обходит баг react-native-web: removeChild при смене Text-детей.
- */
 export function BattleCanvas({
   field,
   side,
   onCellPress,
+  onCellInfo,
   isCellTappable,
   isCellHighlighted,
 }: Props) {
@@ -76,23 +73,38 @@ export function BattleCanvas({
             </View>
           ))}
         </View>
-        {onCellPress && (
-          <TouchGrid
-            rowsOrder={rowsOrder}
-            onCellPress={onCellPress}
-            isCellTappable={isCellTappable}
-          />
-        )}
+
+        {/* Слой тапов: сначала каст (пустые ячейки), потом инфо (занятые) */}
+        <View style={styles.touchGrid} pointerEvents="box-none">
+          {rowsOrder.map((row) => (
+            <View key={row} style={styles.gridRow} pointerEvents="box-none">
+              {Array.from({ length: FIELD_SIZE }).map((_, col) => {
+                const cell = field[row][col];
+                const tappable = isCellTappable ? isCellTappable(row, col) : false;
+                const infoAvailable = !!cell && !!onCellInfo;
+                const interactive = tappable || infoAvailable;
+                return (
+                  <Pressable
+                    key={col}
+                    onPress={() => {
+                      if (tappable && onCellPress) onCellPress(row, col);
+                      else if (infoAvailable && onCellInfo && cell) onCellInfo(cell);
+                    }}
+                    disabled={!interactive}
+                    pointerEvents={interactive ? 'auto' : 'box-none'}
+                    style={styles.touchCell}
+                  />
+                );
+              })}
+            </View>
+          ))}
+        </View>
       </View>
       <RowIndicators rowsOrder={rowsOrder} />
     </View>
   );
 }
 
-/**
- * Визуал аватара — ТОЛЬКО View, никаких Text.
- * Кружок = "тело" аватара, две полоски внизу — атака (красная) и здоровье (зелёная).
- */
 function AvatarShape({ color, atk, hp }: { color: string; atk: number; hp: number }) {
   return (
     <View style={styles.avatar}>
@@ -105,57 +117,19 @@ function AvatarShape({ color, atk, hp }: { color: string; atk: number; hp: numbe
   );
 }
 
-/**
- * Индикатор статов: ряд точек. Чем больше значение, тем больше точек.
- * Максимум 8 (максимальная атака/здоровье в игре пока — 8).
- */
- function StatBar({ value, color }: { value: number; color: string }) {
-    const total = 8;
-    const filled = Math.min(total, Math.max(0, value));
-    return (
-      <View style={styles.statBar}>
-        {Array.from({ length: total }).map((_, i) => (
-          <View
-            key={i}
-            style={[
-              styles.statDot,
-              {
-                backgroundColor: color,
-                opacity: i < filled ? 1 : 0.12,
-              },
-            ]}
-          />
-        ))}
-      </View>
-    );
-  }
-
-function TouchGrid({
-  rowsOrder,
-  onCellPress,
-  isCellTappable,
-}: {
-  rowsOrder: number[];
-  onCellPress: (row: number, col: number) => void;
-  isCellTappable?: (row: number, col: number) => boolean;
-}) {
+function StatBar({ value, color }: { value: number; color: string }) {
+  const total = 8;
+  const filled = Math.min(total, Math.max(0, value));
   return (
-    <View style={styles.touchGrid} pointerEvents="box-none">
-      {rowsOrder.map((row) => (
-        <View key={row} style={styles.gridRow} pointerEvents="box-none">
-          {Array.from({ length: FIELD_SIZE }).map((_, col) => {
-            const tappable = isCellTappable ? isCellTappable(row, col) : false;
-            return (
-              <Pressable
-                key={col}
-                onPress={() => onCellPress(row, col)}
-                disabled={!tappable}
-                pointerEvents={tappable ? 'auto' : 'box-none'}
-                style={styles.touchCell}
-              />
-            );
-          })}
-        </View>
+    <View style={styles.statBar}>
+      {Array.from({ length: total }).map((_, i) => (
+        <View
+          key={i}
+          style={[
+            styles.statDot,
+            { backgroundColor: color, opacity: i < filled ? 1 : 0.12 },
+          ]}
+        />
       ))}
     </View>
   );

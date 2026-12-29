@@ -19,11 +19,13 @@ import {
   resolveAttacks,
 } from '@/game/battle-engine';
 import {
+  type BattleCell,
   type BattleState,
   type BaseState,
 } from '@/game/types';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { AvatarDetailSheet } from '@/components/avatar-detail-sheet';
 
 export default function BattleScreen() {
   const router = useRouter();
@@ -45,10 +47,15 @@ export default function BattleScreen() {
   const [selectedCard, setSelectedCard] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [showResult, setShowResult] = useState(false);
+  const [inspected, setInspected] = useState<{ defId: string; atk: number; hp: number } | null>(null);
 
   const goLobby = useCallback(() => {
     router.replace('/(tabs)/map');
   }, [router]);
+
+  function handleCellInfo(cell: BattleCell) {
+    setInspected({ defId: cell.defId, atk: cell.currentAtk, hp: cell.currentHp });
+  }
 
   useEffect(() => {
     if (battle) return;
@@ -303,7 +310,7 @@ export default function BattleScreen() {
           >
             Поле противника
           </ThemedText>
-          <BattleCanvas field={battle.enemyField} side="enemy" />
+          <BattleCanvas field={battle.enemyField} side="enemy" onCellInfo={handleCellInfo} />
         </View>
 
         <View style={styles.divider}>
@@ -325,6 +332,7 @@ export default function BattleScreen() {
             field={battle.playerField}
             side="player"
             onCellPress={handleCellPress}
+            onCellInfo={handleCellInfo}
             isCellTappable={isPlayerCellTappable}
             isCellHighlighted={isPlayerCellHighlighted}
           />
@@ -431,6 +439,14 @@ export default function BattleScreen() {
           onClose={goLobby}
         />
       )}
+
+      <AvatarDetailSheet
+        visible={!!inspected}
+        defId={inspected?.defId ?? null}
+        currentAtk={inspected?.atk}
+        currentHp={inspected?.hp}
+        onClose={() => setInspected(null)}
+      />
     </View>
   );
 }
