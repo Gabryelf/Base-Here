@@ -42,3 +42,10 @@ npx expo start --clear
 ```bash
 npx expo install react-native-web react-dom @expo/metro-runtime
 ```
+
+Установка зависимостей для 3D
+```bash
+npx expo install expo-gl three expo-three
+
+npm install --save-dev @types/three --legacy-peer-deps
+```
