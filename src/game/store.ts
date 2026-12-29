@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { makeStarterProfile, makeId } from './starter-data';
-import type { Deck, Flight, Planet, PlayerProfile, Resources } from './types';
+import type { Deck, Flight, PlayerProfile, Resources } from './types';
 import {
   COLONY_MAX_HOURS,
   DECK_SIZE,
@@ -41,8 +41,11 @@ type ProfileStore = {
   // колонии
   collectColonyIncome: (planetId: string) => { amount: number } | null;
 
-  // для v0.0.3 — тестовая победа над ботом
+  // тестовая победа над ботом
   simulateBotWin: (planetId: string) => void;
+
+  // звёзды картам
+  addStarsToCards: (cardInstanceIds: string[], stars: number) => void;
 };
 
 export const useProfileStore = create<ProfileStore>()(
@@ -126,7 +129,7 @@ export const useProfileStore = create<ProfileStore>()(
 
       setActiveShip: (shipId) =>
         set((state) => {
-          if (state.profile.activeFlight) return state; // нельзя менять в полёте
+          if (state.profile.activeFlight) return state;
           if (!state.profile.ships.find((s) => s.id === shipId)) return state;
           return { profile: { ...state.profile, activeShipId: shipId } };
         }),
@@ -145,7 +148,6 @@ export const useProfileStore = create<ProfileStore>()(
           return { ok: false, reason: `Не хватает топлива (нужно ${cost})` };
         }
         const now = Date.now();
-        // 1 единица дистанции = 3 секунды полёта (для демо); в реале — минуты
         const durationMs = planet.distance * 3000;
         const flight: Flight = {
           planetId,
@@ -250,13 +252,27 @@ export const useProfileStore = create<ProfileStore>()(
             },
           };
         }),
+
+      addStarsToCards: (cardInstanceIds, stars) =>
+        set((state) => {
+          const idSet = new Set(cardInstanceIds);
+          return {
+            profile: {
+              ...state.profile,
+              collection: state.profile.collection.map((c) =>
+                idSet.has(c.instanceId)
+                  ? { ...c, stars: Math.min(5, c.stars + stars) }
+                  : c,
+              ),
+            },
+          };
+        }),
     }),
     {
       name: 'cosmic-colonies-profile-v1',
       storage: createJSONStorage(() => AsyncStorage),
-      version: 2, // повышено с 1 — миграция добавит новые поля
-      migrate: (persisted: any, version: number) => {
-        // Старые профили (v1) получают пустые activeFlight и colonies
+      version: 2,
+      migrate: (persisted: any, _version: number) => {
         if (persisted?.profile) {
           persisted.profile.activeFlight = persisted.profile.activeFlight ?? null;
           persisted.profile.colonies = persisted.profile.colonies ?? [];

@@ -2,11 +2,11 @@
 
 /** Ресурсы игрока */
 export type Resources = {
-  credits: number;    // общая валюта
-  fuel: number;       // топливо для полётов
-  food: number;       // провизия для боя
-  materials: number;  // материалы для апгрейда корабля
-  equipment: number;  // экипировка для прокачки карт дублями
+  credits: number;
+  fuel: number;
+  food: number;
+  materials: number;
+  equipment: number;
 };
 
 /** Редкость карты */
@@ -18,60 +18,59 @@ export type CardKind = 'avatar' | 'event';
 /** Спел (активный приём аватара) */
 export type SpellId =
   | 'none'
-  | 'double_strike'    // каждая вторая атака — двойной удар
-  | 'pierce'           // игнорирует часть защиты
-  | 'aoe_side'         // задевает соседние ячейки
-  | 'heal_self'        // лечится при атаке
-  | 'shield_self'      // получает щит при размещении
-  | 'snipe_back';      // стреляет в дальнюю строку
+  | 'double_strike'
+  | 'pierce'
+  | 'aoe_side'
+  | 'heal_self'
+  | 'shield_self'
+  | 'snipe_back';
 
 /** Пассивный навык */
 export type SkillId =
   | 'none'
-  | 'damage_aura'      // +1 атака соседям по строке
-  | 'shield_aura'      // +1 щит соседям по строке
-  | 'scavenger'        // +1 кредит при победе в бою
-  | 'veteran'          // быстрее получает звёзды
-  | 'unyielding';      // не умирает с первого удара (остаётся 1 hp)
+  | 'damage_aura'
+  | 'shield_aura'
+  | 'scavenger'
+  | 'veteran'
+  | 'unyielding';
 
 /** Определение карты в коллекции */
 export type CardDef = {
-  id: string;          // уникальный id карты-типа
+  id: string;
   name: string;
   kind: CardKind;
   rarity: Rarity;
-  cost: number;        // стоимость каста в кредитах за ход (резерв, пока не используется)
-  attack: number;      // для avatar
-  health: number;      // для avatar
+  cost: number;
+  attack: number;
+  health: number;
   spell: SpellId;
   skill: SkillId;
   description: string;
-  // для event:
   eventEffect?: 'repair_base' | 'base_aura_attack' | 'base_aura_shield' | 'draw_extra';
 };
 
 /** Экземпляр карты в коллекции игрока */
 export type CardInstance = {
-  instanceId: string;  // уникальный id конкретной карты
-  defId: string;       // ссылка на CardDef.id
-  stars: number;       // опыт (звёзды) 0..5
-  copies: number;      // сколько дублей (для улучшения)
+  instanceId: string;
+  defId: string;
+  stars: number;
+  copies: number;
 };
 
 /** Колода */
 export type Deck = {
   id: string;
   name: string;
-  cardInstanceIds: string[]; // до 10 карт, см. DECK_SIZE
+  cardInstanceIds: string[];
 };
 
 /** Корабль */
 export type Ship = {
   id: string;
   name: string;
-  fuelEfficiency: number;  // множитель расхода топлива
-  baseBonusHp: number;     // бонус к hp ячеек базы в бою
-  deckReserve: number;     // размер резерва колоды
+  fuelEfficiency: number;
+  baseBonusHp: number;
+  deckReserve: number;
   upgradeLevel: number;
 };
 
@@ -80,12 +79,26 @@ export type Planet = {
   id: string;
   name: string;
   description: string;
-  distance: number;        // сколько топлива на полёт (базово)
+  distance: number;
   unlocked: boolean;
-  botDefeated: boolean;    // побеждён ли бот → открывается PvP
-  colonyOwned: boolean;    // есть ли колония (приносит кредиты)
+  botDefeated: boolean;
+  colonyOwned: boolean;
   colonyIncomePerHour: number;
   botDifficulty: 'easy' | 'normal' | 'hard';
+};
+
+/** Полёт на планету */
+export type Flight = {
+  planetId: string;
+  startedAt: number;
+  arrivesAt: number;
+  fuelSpent: number;
+};
+
+/** Состояние колонии (доход) */
+export type ColonyState = {
+  planetId: string;
+  lastCollectedAt: number;
 };
 
 /** Профиль игрока */
@@ -101,41 +114,18 @@ export type PlayerProfile = {
   planets: Planet[];
   currentPlanetId: string;
   version: string;
-  // новое в v0.0.3:
   activeFlight: Flight | null;
   colonies: ColonyState[];
 };
-
-/** Константы правил */
-export const DECK_SIZE = 10;
-export const MAX_DECK_COUNT = 5;
-
-/** Полёт на планету */
-export type Flight = {
-  planetId: string;
-  startedAt: number;      // ms
-  arrivesAt: number;      // ms
-  fuelSpent: number;      // сколько топлива списано
-};
-
-/** Состояние колонии (доход) */
-export type ColonyState = {
-  planetId: string;
-  lastCollectedAt: number; // ms, когда последний раз собирали
-};
-
-/** Константы экономики */
-export const COLONY_MAX_HOURS = 24;        // максимум накопления дохода
-export const FLIGHT_CANCEL_REFUND = 0.5;   // возврат топлива при отмене
-export const SIMULATE_BOT_WIN = true;      // для v0.0.3 — тестовая победа
 
 /** Ячейка поля в бою */
 export type BattleCell = {
   cardInstanceId: string;
   defId: string;
-  currentHp: number;   // текущее здоровье (может быть < health)
-  currentAtk: number;  // текущая атака (учитывает бафы)
-  shields?: number;    // щит (для будущих версий)
+  currentHp: number;
+  currentAtk: number;
+  shields?: number;
+  attackCount?: number;
 };
 
 /** Поле 5×5 — массив строк, где 0 — ближняя к базе строка */
@@ -145,33 +135,27 @@ export type BattleField = BattleCell[][];
 export type BattleSide = 'player' | 'enemy';
 
 /** База: 5 ячеек по столбцам */
-export type BaseState = number[]; // длина 5, hp каждой ячейки
+export type BaseState = number[];
 
 /** Состояние всего боя (живёт в памяти, не в AsyncStorage) */
 export type BattleState = {
   planetId: string;
   opponent: 'bot' | 'player';
-  turn: number;                 // номер хода (с 1)
+  turn: number;
   phase: 'player_turn' | 'enemy_turn' | 'finished';
-  // Поля
-  playerField: BattleField;     // 5 строк × 5 столбцов, строка 0 — ближняя к базе игрока
-  enemyField: BattleField;      // 5 строк × 5 столбцов, строка 0 — ближняя к базе врага
-  playerBase: BaseState;        // hp по столбцам, 10 = макс
+  playerField: BattleField;
+  enemyField: BattleField;
+  playerBase: BaseState;
   enemyBase: BaseState;
-  // Рука игрока (3 карты)
-  playerHand: string[];         // cardInstanceId, выбранные из колоды
-  // Колода на оставшийся бой (индекс раздачи)
-  drawPile: string[];           // оставшиеся cardInstanceId (не из руки и не из поля)
-  // Рука врага
+  playerHand: string[];
+  drawPile: string[];
   enemyHand: string[];
-  // Результат
   winner?: 'player' | 'enemy';
-  // Ресурсы, начисленные за бой
   rewards?: {
     credits: number;
     food: number;
     fuel: number;
-    stars: number; // сколько звёзд получит каждая уцелевшая карта
+    stars: number;
   };
 };
 
@@ -179,4 +163,13 @@ export type BattleState = {
 export const BASE_CELL_HP = 10;
 export const FIELD_SIZE = 5;
 export const HAND_SIZE = 3;
-export const ROW_UNLOCK_THRESHOLD = 2; // сколько занято в строке, чтобы открыть следующую
+export const ROW_UNLOCK_THRESHOLD = 2;
+
+/** Константы колод */
+export const DECK_SIZE = 10;
+export const MAX_DECK_COUNT = 5;
+
+/** Константы экономики */
+export const COLONY_MAX_HOURS = 24;
+export const FLIGHT_CANCEL_REFUND = 0.5;
+export const SIMULATE_BOT_WIN = true;

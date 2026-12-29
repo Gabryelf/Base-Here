@@ -7,9 +7,12 @@ import { Button } from '@/components/ui/button';
 import { Panel } from '@/components/ui/panel';
 import { ThemedText } from '@/components/themed-text';
 import { BattleCanvas } from '@/components/battle-canvas';
+import { AvatarDetailSheet } from '@/components/avatar-detail-sheet';
 import { useProfileStore } from '@/game/store';
 import { CARD_DEFS } from '@/game/starter-data';
 import {
+  applyCastPassives,
+  applyEvent,
   botChooseAction,
   canPlaceAt,
   checkWinner,
@@ -25,7 +28,6 @@ import {
 } from '@/game/types';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { AvatarDetailSheet } from '@/components/avatar-detail-sheet';
 
 export default function BattleScreen() {
   const router = useRouter();
@@ -39,6 +41,7 @@ export default function BattleScreen() {
   const profile = useProfileStore((s) => s.profile);
   const addResources = useProfileStore((s) => s.addResources);
   const simulateBotWin = useProfileStore((s) => s.simulateBotWin);
+  const addStarsToCards = useProfileStore((s) => s.addStarsToCards);
 
   const activeDeck = profile.decks.find((d) => d.id === profile.activeDeckId);
   const activeShip = profile.ships.find((s) => s.id === profile.activeShipId) ?? profile.ships[0];
@@ -47,15 +50,15 @@ export default function BattleScreen() {
   const [selectedCard, setSelectedCard] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [showResult, setShowResult] = useState(false);
-  const [inspected, setInspected] = useState<{ defId: string; atk: number; hp: number } | null>(null);
+  const [inspected, setInspected] = useState<{
+    defId: string;
+    atk: number;
+    hp: number;
+  } | null>(null);
 
   const goLobby = useCallback(() => {
     router.replace('/(tabs)/map');
   }, [router]);
-
-  function handleCellInfo(cell: BattleCell) {
-    setInspected({ defId: cell.defId, atk: cell.currentAtk, hp: cell.currentHp });
-  }
 
   useEffect(() => {
     if (battle) return;
@@ -122,10 +125,11 @@ export default function BattleScreen() {
 
     setBattle({
       ...battle,
-      enemyField: newEnemyField,
+      enemyField: atkFromEnemy.newField,
       enemyHand: newEnemyHand,
       enemyBase: atkFromPlayer.newBase,
       playerBase: atkFromEnemy.newBase,
+      playerField: atkFromPlayer.newField,
       playerHand: nextPlayerHand,
       drawPile: nextDrawPile,
       turn: winner ? battle.turn : battle.turn + 1,
@@ -161,10 +165,24 @@ export default function BattleScreen() {
     const inst = profile.collection.find((c) => c.instanceId === selectedCard);
     if (!inst) return;
     const def = CARD_DEFS[inst.defId];
-    if (!def || def.kind !== 'avatar') {
-      setMessage('Карты событий пока не поддерживаются в бою');
+    if (!def) return;
+
+    // Карта события — обрабатываем сразу
+    if (def.kind === 'event') {
+      const newHand = battle.playerHand.filter((id) => id !== selectedCard);
+      const res = applyEvent(def, battle.playerBase, newHand, battle.drawPile);
+      setBattle({
+        ...battle,
+        playerBase: res.newBase,
+        playerHand: res.newHand,
+        drawPile: res.newDrawPile,
+      });
+      setSelectedCard(null);
+      setMessage(`Событие: ${def.name}`);
       return;
     }
+
+    // Аватар
     const check = canPlaceAt(battle.playerField, battle.playerBase, row, col);
     if (!check.ok) {
       setMessage(check.reason ?? 'Нельзя поставить');
@@ -173,13 +191,18 @@ export default function BattleScreen() {
     const cell = makeCell(def.id, inst.instanceId);
     if (!cell) return;
 
-    const newField = battle.playerField.map((r) => [...r]);
+    let newField = battle.playerField.map((r) => [...r]);
     newField[row][col] = cell;
-    const newHand = battle.playerHand.filter((id) => id !== selectedCard);
+    newField = applyCastPassives(newField, row, col);
 
+    const newHand = battle.playerHand.filter((id) => id !== selectedCard);
     setBattle({ ...battle, playerField: newField, playerHand: newHand });
     setSelectedCard(null);
     setMessage(null);
+  }
+
+  function handleCellInfo(cell: BattleCell) {
+    setInspected({ defId: cell.defId, atk: cell.currentAtk, hp: cell.currentHp });
   }
 
   function endTurn() {
@@ -202,6 +225,16 @@ export default function BattleScreen() {
         stars: 1,
       };
       addResources({ credits: rewards.credits, food: rewards.food, fuel: rewards.fuel });
+
+      // Звёзды уцелевшим картам
+      const aliveIds: string[] = [];
+      for (const row of battle.playerField) {
+        for (const cell of row) {
+          if (cell) aliveIds.push(cell.cardInstanceId);
+        }
+      }
+      if (aliveIds.length > 0) addStarsToCards(aliveIds, rewards.stars);
+
       if (battle.opponent === 'bot') simulateBotWin(battle.planetId);
       setBattle({ ...battle, phase: 'finished', winner: 'player', rewards });
     } else {
@@ -223,8 +256,10 @@ export default function BattleScreen() {
         ]}
       >
         <Panel>
-          <ThemedText type="subtitle">Нет активной колоды</ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">
+          <ThemedText key="no-deck-title" type="subtitle">
+            Нет активной колоды
+          </ThemedText>
+          <ThemedText key="no-deck-desc" type="small" themeColor="textSecondary">
             Собери колоду из 10 карт в разделе «Колоды» и сделай её активной.
           </ThemedText>
         </Panel>
@@ -246,7 +281,9 @@ export default function BattleScreen() {
           },
         ]}
       >
-        <ThemedText type="subtitle">Загрузка боя…</ThemedText>
+        <ThemedText key="loading" type="subtitle">
+          Загрузка боя…
+        </ThemedText>
       </View>
     );
   }
@@ -271,7 +308,6 @@ export default function BattleScreen() {
 
   return (
     <View style={[styles.root, { backgroundColor: theme.background }]}>
-      {/* ХЕДЕР — враг */}
       <View
         style={[
           styles.header,
@@ -287,10 +323,7 @@ export default function BattleScreen() {
             <ThemedText key="enemy-label" type="caption" themeColor="textSecondary">
               Противник {battle.opponent === 'bot' ? '(бот)' : '(игрок)'}
             </ThemedText>
-            <ThemedText
-              key={`enemy-hp-${enemyHp}`}
-              type="subtitle"
-            >
+            <ThemedText key={`enemy-hp-${enemyHp}`} type="subtitle">
               База: {enemyHp}/{enemyMaxHp}
             </ThemedText>
           </View>
@@ -299,7 +332,6 @@ export default function BattleScreen() {
         <BaseBar base={battle.enemyBase} />
       </View>
 
-      {/* Основной контент — два поля по flex */}
       <View style={styles.main}>
         <View style={styles.fieldBlock}>
           <ThemedText
@@ -310,7 +342,11 @@ export default function BattleScreen() {
           >
             Поле противника
           </ThemedText>
-          <BattleCanvas field={battle.enemyField} side="enemy" onCellInfo={handleCellInfo} />
+          <BattleCanvas
+            field={battle.enemyField}
+            side="enemy"
+            onCellInfo={handleCellInfo}
+          />
         </View>
 
         <View style={styles.divider}>
@@ -339,7 +375,6 @@ export default function BattleScreen() {
         </View>
       </View>
 
-      {/* ФУТЕР */}
       <View
         style={[
           styles.footer,
@@ -432,14 +467,6 @@ export default function BattleScreen() {
         </View>
       </View>
 
-      {showResult && battle.winner && (
-        <ResultOverlay
-          winner={battle.winner}
-          rewards={battle.rewards}
-          onClose={goLobby}
-        />
-      )}
-
       <AvatarDetailSheet
         visible={!!inspected}
         defId={inspected?.defId ?? null}
@@ -447,6 +474,14 @@ export default function BattleScreen() {
         currentHp={inspected?.hp}
         onClose={() => setInspected(null)}
       />
+
+      {showResult && battle.winner && (
+        <ResultOverlay
+          winner={battle.winner}
+          rewards={battle.rewards}
+          onClose={goLobby}
+        />
+      )}
     </View>
   );
 }
