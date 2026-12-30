@@ -39,3 +39,42 @@ Base-Here/
 ├── babel.config.js
 └── package.json
 ```
+
+## versions 0.1.0 - 0.1.3
+
+```text
+src/
+├── app/
+│   ├── (tabs)/
+│   │   ├── index.tsx           # тонкий — только рендер
+│   │   ├── decks.tsx
+│   │   ├── fleet.tsx
+│   │   ├── map.tsx
+│   │   ├── shop.tsx
+│   │   └── _layout.tsx         # с иконками из assets
+│   ├── battle.tsx               # тонкий — только композиция
+│   └── deck-editor.tsx
+├── components/
+│   ├── battle/
+│   │   ├── battle-header.tsx         # хедер с базой врага + кнопки
+│   │   ├── battle-footer.tsx         # футер с рукой + база игрока
+│   │   ├── battle-hand.tsx           # рука карт (3 карты)
+│   │   ├── battle-base-bar.tsx       # полоска базы (5 ячеек)
+│   │   ├── battle-result-overlay.tsx # оверлей результата
+│   │   ├── battle-cast-overlay.tsx   # анимация каста
+│   │   ├── battle-hint-overlay.tsx   # подсказка по триггерам
+│   │   └── battle-log-sheet.tsx      # лог (уже есть)
+│   ├── battle-canvas.tsx
+│   ├── avatar-detail-sheet.tsx
+│   └── ... (остальное как есть)
+├── hooks/
+│   ├── use-theme.ts
+│   └── use-battle.ts                  # вся логика боя (state + actions)
+├── game/
+│   ├── types.ts
+│   ├── starter-data.ts
+│   ├── battle-engine.ts
+│   └── store.ts
+└── constants/
+    └── theme.ts
+```

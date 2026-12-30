@@ -77,3 +77,44 @@
 > Нужно либо добавить функцию, либо убрать блок апгрейда из fleet.tsx.
 > 
 > Добавляем — заодно закроем «апгрейд корабля».
+
+
+
+## v0.1.0 — v0.1.3
+
+- **ERESOLVE при `npm install`** → в `package.json` добавить `overrides: { "react-dom": "19.3.0" }`, ставить пакеты с `--legacy-peer-deps`.
+- **Белый экран в вебе** → установить `react-native-web`, `react-dom`, `@expo/metro-runtime`.
+- **`Unable to resolve "@/..."`** → прописать `paths: { "@/*": ["src/*"] }` в `tsconfig.json` и плагин `module-resolver` в `babel.config.js`, установить `babel-plugin-module-resolver`.
+- **`Unable to resolve "./..."` (относительный путь)** → из `src/components/ui/` в `src/components/` — `../имя`, из `src/components/` в `ui/` — `./ui/имя`. В остальных местах — алиас `@/`.
+- **`Adaptive icon` не найден** → скопировать `assets/icon.png` в `adaptive-icon.png` / `favicon.png` / `splash.png`.
+- **`expo-router` не видит `src/app`** → в `app.json` плагин `expo-router` и `main: "expo-router/entry"` в `package.json`, удалить старый `App.tsx` / `index.ts` из корня.
+- **`zustand` не установлен** → `npm install zustand --legacy-peer-deps` (иногда не подхватывается из общей команды).
+- **`removeChild` в вебе** → в `ThemedText` с динамическим текстом (меняется при обновлении состояния) — ставить `key={значение}`. React пересоздаёт компонент вместо мутации текста внутри `<span>`.
+- **`useNativeDriver` warning в вебе** → `useNativeDriver: false` (или `Platform.OS !== 'web'`).
+- **`key` на `Animated.View`** → не ставить на сам `Animated.View` (ломает анимацию), только на дочерний `ThemedText` внутри.
+- **`Modal` в вебе (removeChild при закрытии)** → заменить на `Sheet` — абсолютный оверлей с `position: absolute`, без portal-магии.
+- **`GO_BACK` не обрабатывается на модалке** → не использовать `presentation: 'fullScreenModal'`, выходить через `router.replace('/(tabs)/map')`.
+- **`3D-поле` в бою (GLView + touch overlay)** → `GLView` рендерится в отдельный слой, 2D-сетка поверх не совпадает с 3D-проекцией, `removeChild` при тапах. **Решение:** 3D — только как изолированное превью в модалке (`AvatarPreview3D`), поле боя — 2D-сетка.
+- **`three@0.160` vs `expo-three@8` (ERESOLVE)** → `npm uninstall expo-three --legacy-peer-deps`. `expo-three` не нужен, `AvatarPreview3D` работает с `three` напрямую. При желании — `overrides: { "three": "0.160.0" }`.
+- **`expo-image` не установлен** → `npm install expo-image --legacy-peer-deps` (из-за конфликта `three`/`expo-three` может потребоваться флаг).
+- **`require('...png')` падает без файла** → `try/catch` не помогает (резолвится на этапе сборки). Создать PNG-заглушки в `assets/icons/tabs/` (collection, decks, fleet, map, shop) или временно убрать `require`, оставить fallback-эмодзи.
+- **`shipUpgradeCost is not a function`** → в `store.ts` добавить `export function shipUpgradeCost(level)` (или убрать вызов в `fleet.tsx`).
+- **Рука «застревает» на 3 картах за бой** → в `runEnemyTurn` `refillHand` теперь **дотягивает руку** до `HAND_SIZE`, не сбрасывая текущую (`refillHand(currentHand, drawPile, discard, HAND_SIZE)`). Использованные карты → в сброс, неиспользованные остаются.
+- **Карты не отображаются в бою** → `BattleFooter` получал фиктивный `collection={b.activeDeck.cardInstanceIds.map(...)}`. Заменить на `collection={b.collection}`, а в `useBattle` вернуть `collection: profile.collection`.
+- **Редактор колоды: «дырки» в слотах** → в `draft` хранить `token: string` (уникальный ключ слота) + `instanceId`; `key={slot.token}` на слоте. При удалении слоты сдвигаются корректно.
+- **Колода не сохраняется (обрезается до 10)** → `updateDeck` в store: `cardInstanceIds.slice(0, DECK_MAX_SIZE)` (30), а не `DECK_SIZE` (10).
+- **«Сделать активной» недоступно для колоды >10 карт** → в `setActiveDeck` проверять `length < DECK_SIZE` (минимум), а не `length !== DECK_SIZE` (ровно 10).
+- **`removeChild` при сохранении/активации колоды** → `key={value}` на каждом динамическом `ThemedText` в `decks.tsx`, `deck-editor.tsx`.
+- **Строка 0 поля «не там» (ближняя к базе — сверху)** → `BattleCanvas`: `rowsOrder = side === 'player' ? [4,3,2,1,0] : [0,1,2,3,4]`. Игрок: строка 0 снизу (ближе к своей базе в футере). Враг: строка 0 сверху (ближе к базе врага в хедере).
+- **Индикаторы строк не работают** → передавать `availableRows: Set<number>` в `BattleCanvas`, подсвечивать активные строки (`theme.accent`), остальные — `theme.backgroundSelected` с `opacity: 0.4`.
+- **База растягивается на весь экран на вебе** → `BattleBaseBar` в контейнере с `maxWidth: 520, alignSelf: 'center'`, ячейки `flex: 1` (5 ячеек — как 5 столбцов поля).
+- **`removeChild` при касте (2D-сетка)** → разделить визуал и тапы: `grid` (View-ы с условным содержимым, **без** `Pressable`), `touchGrid` (пустые `Pressable` поверх, `pointerEvents: 'box-none'`). Внутри ячеек — только `View` (кружок + точки-статы через `opacity`, не через удаление/добавление).
+- **Каст-анимация на 1 секунду (просто имя)** → вынести в `BattleCastOverlay` — увеличенная карта по центру, `Animated.View` с `scale: 1.4`, исчезает через 260 мс.
+- **Всплывающий урон не работает на вебе** → `useNativeDriver: false`; `key` только на `ThemedText` внутри `Animated.View`, не на самом `Animated.View`.
+- **`BattleLogSheet` не перенесён в папку `battle/`** → пересоздать `src/components/battle/battle-log-sheet.tsx` (удалить старый `src/components/battle-log-sheet.tsx`).
+- **Синтаксическая ошибка `Unexpected token` в `use-battle.ts`** → лишняя `}` в конце файла (после `summarizeSummon`). Оставить ровно одну.
+
+## v0.1.4 
+
+- **Подсказка по выбранной карте перекрывает поле** → вынести `BattleHintOverlay` в отдельный слой `bottom: 0` (сразу над футером), фон полупрозрачный (`rgba`), `maxHeight` ограничен, чтобы не залезал на поле.
+- **Семантика руки: 3 карты на выбор, выбрать можно только одну** → при выборе карты **остальные возвращаются в колоду** (не остаются в руке до конца хода). В `battle.tsx` / `useBattle` при `handleCardPress` — если была выбрана другая карта, вернуть её в `drawPile` (или оставить в руке и пометить как невыбранную — по постановке «остальные возвращаются в колоду»). После каста — выбранная уходит в сброс, остальные уже в колоде.

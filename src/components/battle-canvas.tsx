@@ -15,6 +15,8 @@ type Props = {
   isCellTappable?: (row: number, col: number) => boolean;
   isCellHighlighted?: (row: number, col: number) => boolean;
   targetCells?: Array<{ row: number; col: number }>;
+  /** Строки, доступные для каста — для индикаторов */
+  availableRows?: Set<number>;
 };
 
 const RARITY_COLOR: Record<string, string> = {
@@ -32,16 +34,19 @@ export function BattleCanvas({
   isCellTappable,
   isCellHighlighted,
   targetCells,
+  availableRows,
 }: Props) {
   const theme = useTheme();
-  const rowsOrder = side === 'enemy' ? [4, 3, 2, 1, 0] : [0, 1, 2, 3, 4];
+  // Инвертировано: база игрока внизу, значит строка 0 (ближняя к базе) снизу.
+  // Для врага — зеркально: база в хедере (сверху), строка 0 (ближняя к базе врага) сверху.
+  const rowsOrder = side === 'player' ? [4, 3, 2, 1, 0] : [0, 1, 2, 3, 4];
 
   const isTargetCell = (row: number, col: number) =>
     targetCells?.some((t) => t.row === row && t.col === col) ?? false;
 
   return (
     <View style={styles.field}>
-      <RowIndicators rowsOrder={rowsOrder} />
+      <RowIndicators rowsOrder={rowsOrder} availableRows={availableRows} side={side} />
       <View style={styles.gridWrap}>
         <View style={styles.grid}>
           {rowsOrder.map((row) => (
@@ -113,7 +118,7 @@ export function BattleCanvas({
           ))}
         </View>
       </View>
-      <RowIndicators rowsOrder={rowsOrder} />
+      <RowIndicators rowsOrder={rowsOrder} availableRows={availableRows} side={side} />
     </View>
   );
 }
@@ -148,16 +153,33 @@ function StatBar({ value, color }: { value: number; color: string }) {
   );
 }
 
-function RowIndicators({ rowsOrder }: { rowsOrder: number[] }) {
+function RowIndicators({
+  rowsOrder,
+  availableRows,
+  side,
+}: {
+  rowsOrder: number[];
+  availableRows?: Set<number>;
+  side: Side;
+}) {
   const theme = useTheme();
   return (
     <View style={styles.rowIndicators}>
-      {rowsOrder.map((r) => (
-        <View
-          key={r}
-          style={[styles.rowIndicator, { backgroundColor: theme.backgroundSelected }]}
-        />
-      ))}
+      {rowsOrder.map((r) => {
+        const active = side === 'player' && availableRows?.has(r);
+        return (
+          <View
+            key={r}
+            style={[
+              styles.rowIndicator,
+              {
+                backgroundColor: active ? theme.accent : theme.backgroundSelected,
+                opacity: active ? 1 : 0.4,
+              },
+            ]}
+          />
+        );
+      })}
     </View>
   );
 }
@@ -168,7 +190,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'stretch',
     gap: Spacing.one,
-    // Ограничиваем высоту — поле всегда квадратное
     aspectRatio: 1,
     maxHeight: '100%',
   },

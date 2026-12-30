@@ -1,4 +1,4 @@
-// src/components/battle-log-sheet.tsx
+// src/components/battle/battle-log-sheet.tsx
 import { useEffect, useRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -29,7 +29,6 @@ export function BattleLogSheet({ visible, log, onClose }: Props) {
   const insets = useSafeAreaInsets();
   const scrollRef = useRef<ScrollView | null>(null);
 
-  // Автоскролл в конец при открытии и при новых записях
   useEffect(() => {
     if (!visible) return;
     const t = setTimeout(() => {
@@ -40,7 +39,6 @@ export function BattleLogSheet({ visible, log, onClose }: Props) {
 
   if (!visible) return null;
 
-  // Группировка по ходам
   const grouped = new Map<number, BattleLogEntry[]>();
   for (const e of log) {
     const arr = grouped.get(e.turn) ?? [];
@@ -66,7 +64,6 @@ export function BattleLogSheet({ visible, log, onClose }: Props) {
           },
         ]}
       >
-        {/* Заголовок */}
         <View
           style={[
             styles.header,
@@ -92,7 +89,6 @@ export function BattleLogSheet({ visible, log, onClose }: Props) {
           </Pressable>
         </View>
 
-        {/* Список */}
         <ScrollView
           ref={scrollRef}
           style={{ flex: 1 }}
