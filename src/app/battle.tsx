@@ -1,7 +1,7 @@
 // src/app/battle.tsx
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '@/components/ui/button';
 import { Panel } from '@/components/ui/panel';
@@ -11,23 +11,26 @@ import { AvatarDetailSheet } from '@/components/avatar-detail-sheet';
 import { useProfileStore } from '@/game/store';
 import { CARD_DEFS } from '@/game/starter-data';
 import {
-  applyCastPassives,
-  applyEvent,
   botChooseAction,
   canPlaceAt,
   checkWinner,
   getAvailableRows,
   initBattle,
   makeCell,
+  processSummonTrigger,
+  refillHand,
   resolveAttacks,
 } from '@/game/battle-engine';
 import {
+  HAND_SIZE,
   type BattleCell,
   type BattleState,
   type BaseState,
 } from '@/game/types';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+
+const useNative = Platform.OS !== 'web';
 
 export default function BattleScreen() {
   const router = useRouter();
@@ -55,6 +58,17 @@ export default function BattleScreen() {
     atk: number;
     hp: number;
   } | null>(null);
+
+  const [castFx, setCastFx] = useState<{ defId: string; id: number } | null>(null);
+
+  const [damagePopup, setDamagePopup] = useState<{
+    side: 'player' | 'enemy';
+    col: number;
+    amount: number;
+    id: number;
+  } | null>(null);
+  const popupOpacity = useRef(new Animated.Value(0)).current;
+  const popupScale = useRef(new Animated.Value(0.5)).current;
 
   const goLobby = useCallback(() => {
     router.replace('/(tabs)/map');
@@ -87,6 +101,46 @@ export default function BattleScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [battle?.phase, battle?.turn]);
 
+  useEffect(() => {
+    if (!damagePopup) return;
+    popupOpacity.setValue(0);
+    popupScale.setValue(0.5);
+    Animated.parallel([
+      Animated.timing(popupOpacity, {
+        toValue: 1,
+        duration: 160,
+        useNativeDriver: useNative,
+      }),
+      Animated.spring(popupScale, {
+        toValue: 1,
+        friction: 4,
+        useNativeDriver: useNative,
+      }),
+    ]).start();
+    const t = setTimeout(() => {
+      Animated.timing(popupOpacity, {
+        toValue: 0,
+        duration: 500,
+        delay: 400,
+        useNativeDriver: useNative,
+      }).start(() => {
+        setDamagePopup(null);
+      });
+    }, 600);
+    return () => clearTimeout(t);
+  }, [damagePopup, popupOpacity, popupScale]);
+
+  useEffect(() => {
+    if (!castFx) return;
+    const t = setTimeout(() => setCastFx(null), 260);
+    return () => clearTimeout(t);
+  }, [castFx]);
+
+  function showDamagePopup(side: 'player' | 'enemy', col: number, amount: number) {
+    if (amount <= 0) return;
+    setDamagePopup({ side, col, amount, id: Date.now() });
+  }
+
   function runEnemyTurn() {
     if (!battle) return;
 
@@ -97,8 +151,9 @@ export default function BattleScreen() {
       profile.collection,
     );
 
-    const newEnemyField = battle.enemyField.map((row) => [...row]);
+    let newEnemyField = battle.enemyField.map((row) => [...row]);
     let newEnemyHand = [...battle.enemyHand];
+    let newEnemyBase = [...battle.enemyBase];
 
     if (action) {
       const inst = profile.collection.find((c) => c.instanceId === action.cardInstanceId);
@@ -107,47 +162,103 @@ export default function BattleScreen() {
         if (cell) {
           newEnemyField[action.row][action.col] = cell;
           newEnemyHand = newEnemyHand.filter((id) => id !== action.cardInstanceId);
+
+          const def = CARD_DEFS[inst.defId];
+          if (def) {
+            const summon = processSummonTrigger(
+              def,
+              action.row,
+              action.col,
+              newEnemyField,
+              newEnemyBase,
+              newEnemyHand,
+              battle.enemyDrawPile,
+              profile.collection,
+            );
+            newEnemyField = summon.newField;
+            newEnemyBase = summon.newBase;
+            newEnemyHand = summon.newHand;
+          }
         }
       }
     }
 
-    const atkFromPlayer = resolveAttacks(battle.playerField, battle.enemyBase);
-    const atkFromEnemy = resolveAttacks(newEnemyField, battle.playerBase);
-    const winner = checkWinner(atkFromEnemy.newBase, atkFromPlayer.newBase);
+    const atkFromPlayer = resolveAttacks({
+      attackerField: battle.playerField,
+      targetField: newEnemyField,
+      targetBase: newEnemyBase,
+      targetHand: newEnemyHand,
+      targetDrawPile: battle.enemyDrawPile,
+      targetDiscard: battle.enemyDiscard,
+      targetCollection: profile.collection,
+    });
 
-    let nextPlayerHand = [...battle.playerHand];
-    let nextDrawPile = [...battle.drawPile];
+    const atkFromEnemy = resolveAttacks({
+      attackerField: newEnemyField,
+      targetField: battle.playerField,
+      targetBase: battle.playerBase,
+      targetHand: battle.playerHand,
+      targetDrawPile: battle.drawPile,
+      targetDiscard: battle.playerDiscard,
+      targetCollection: profile.collection,
+    });
+
+    const winner = checkWinner(atkFromEnemy.newTargetBase, atkFromPlayer.newTargetBase);
+
+    const enemyCol = atkFromPlayer.baseDamageByCol.findIndex((v) => v > 0);
+    if (enemyCol >= 0) {
+      showDamagePopup('enemy', enemyCol, atkFromPlayer.baseDamageByCol[enemyCol]);
+    } else {
+      const playerCol = atkFromEnemy.baseDamageByCol.findIndex((v) => v > 0);
+      if (playerCol >= 0) {
+        showDamagePopup('player', playerCol, atkFromEnemy.baseDamageByCol[playerCol]);
+      }
+    }
+
+    let finalPlayerHand = battle.playerHand;
+    let finalPlayerDrawPile = battle.drawPile;
+    let finalPlayerDiscard = battle.playerDiscard;
+
     if (!winner) {
-      const drawn = drawNewHand(nextDrawPile, battle.playerHand.length);
-      nextPlayerHand = drawn.hand;
-      nextDrawPile = drawn.rest;
+      const handToDiscard = [...battle.playerHand];
+      const discardForRefill = [...battle.playerDiscard, ...handToDiscard];
+      const refill = refillHand(battle.drawPile, discardForRefill, HAND_SIZE);
+      finalPlayerHand = refill.hand;
+      finalPlayerDrawPile = refill.drawPile;
+      finalPlayerDiscard = refill.discard;
+    }
+
+    let finalEnemyHand = newEnemyHand;
+    let finalEnemyDrawPile = battle.enemyDrawPile;
+    let finalEnemyDiscard = battle.enemyDiscard;
+
+    if (!winner) {
+      const enemyHandToDiscard = [...newEnemyHand];
+      const enemyDiscardForRefill = [...battle.enemyDiscard, ...enemyHandToDiscard];
+      const refill = refillHand(battle.enemyDrawPile, enemyDiscardForRefill, HAND_SIZE);
+      finalEnemyHand = refill.hand;
+      finalEnemyDrawPile = refill.drawPile;
+      finalEnemyDiscard = refill.discard;
     }
 
     setBattle({
       ...battle,
-      enemyField: atkFromEnemy.newField,
-      enemyHand: newEnemyHand,
-      enemyBase: atkFromPlayer.newBase,
-      playerBase: atkFromEnemy.newBase,
-      playerField: atkFromPlayer.newField,
-      playerHand: nextPlayerHand,
-      drawPile: nextDrawPile,
+      enemyField: atkFromPlayer.newAttackerField,
+      enemyHand: finalEnemyHand,
+      enemyDrawPile: finalEnemyDrawPile,
+      enemyBase: atkFromPlayer.newTargetBase,
+      enemyDiscard: finalEnemyDiscard,
+      playerField: atkFromEnemy.newTargetField,
+      playerBase: atkFromEnemy.newTargetBase,
+      playerHand: finalPlayerHand,
+      drawPile: finalPlayerDrawPile,
+      playerDiscard: finalPlayerDiscard,
       turn: winner ? battle.turn : battle.turn + 1,
       phase: winner ? 'finished' : 'player_turn',
       winner,
     });
 
     if (winner) finalize(winner);
-  }
-
-  function drawNewHand(drawPile: string[], size: number): { hand: string[]; rest: string[] } {
-    const hand: string[] = [];
-    const rest = [...drawPile];
-    while (hand.length < size && rest.length > 0) {
-      const idx = Math.floor(Math.random() * rest.length);
-      hand.push(rest.splice(idx, 1)[0]);
-    }
-    return { hand, rest };
   }
 
   function handleCardPress(cardInstanceId: string) {
@@ -167,22 +278,6 @@ export default function BattleScreen() {
     const def = CARD_DEFS[inst.defId];
     if (!def) return;
 
-    // Карта события — обрабатываем сразу
-    if (def.kind === 'event') {
-      const newHand = battle.playerHand.filter((id) => id !== selectedCard);
-      const res = applyEvent(def, battle.playerBase, newHand, battle.drawPile);
-      setBattle({
-        ...battle,
-        playerBase: res.newBase,
-        playerHand: res.newHand,
-        drawPile: res.newDrawPile,
-      });
-      setSelectedCard(null);
-      setMessage(`Событие: ${def.name}`);
-      return;
-    }
-
-    // Аватар
     const check = canPlaceAt(battle.playerField, battle.playerBase, row, col);
     if (!check.ok) {
       setMessage(check.reason ?? 'Нельзя поставить');
@@ -191,12 +286,33 @@ export default function BattleScreen() {
     const cell = makeCell(def.id, inst.instanceId);
     if (!cell) return;
 
-    let newField = battle.playerField.map((r) => [...r]);
+    const newField = battle.playerField.map((r) => [...r]);
     newField[row][col] = cell;
-    newField = applyCastPassives(newField, row, col);
-
+    const newBase = [...battle.playerBase];
     const newHand = battle.playerHand.filter((id) => id !== selectedCard);
-    setBattle({ ...battle, playerField: newField, playerHand: newHand });
+    const newDrawPile = [...battle.drawPile];
+
+    const summon = processSummonTrigger(
+      def,
+      row,
+      col,
+      newField,
+      newBase,
+      newHand,
+      newDrawPile,
+      profile.collection,
+    );
+
+    setCastFx({ defId: def.id, id: Date.now() });
+
+    setBattle({
+      ...battle,
+      playerField: summon.newField,
+      playerBase: summon.newBase,
+      playerHand: summon.newHand,
+      drawPile: summon.newDrawPile,
+      playerDiscard: [...battle.playerDiscard, selectedCard],
+    });
     setSelectedCard(null);
     setMessage(null);
   }
@@ -226,7 +342,6 @@ export default function BattleScreen() {
       };
       addResources({ credits: rewards.credits, food: rewards.food, fuel: rewards.fuel });
 
-      // Звёзды уцелевшим картам
       const aliveIds: string[] = [];
       for (const row of battle.playerField) {
         for (const cell of row) {
@@ -260,7 +375,7 @@ export default function BattleScreen() {
             Нет активной колоды
           </ThemedText>
           <ThemedText key="no-deck-desc" type="small" themeColor="textSecondary">
-            Собери колоду из 10 карт в разделе «Колоды» и сделай её активной.
+            Собери колоду из 10–30 карт в разделе «Колоды» и сделай её активной.
           </ThemedText>
         </Panel>
         <View style={{ height: Spacing.four }} />
@@ -306,6 +421,8 @@ export default function BattleScreen() {
     return availableRows.has(row);
   };
 
+  const castDef = castFx ? CARD_DEFS[castFx.defId] : null;
+
   return (
     <View style={[styles.root, { backgroundColor: theme.background }]}>
       <View
@@ -330,6 +447,27 @@ export default function BattleScreen() {
           <Button label="Сдаться" variant="ghost" onPress={goLobby} />
         </View>
         <BaseBar base={battle.enemyBase} />
+        {damagePopup && damagePopup.side === 'enemy' && (
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.damagePopup,
+              {
+                right: 20 + damagePopup.col * 40,
+                opacity: popupOpacity,
+                transform: [{ scale: popupScale }],
+              },
+            ]}
+          >
+            <ThemedText
+              key={`popup-text-${damagePopup.id}`}
+              type="subtitle"
+              style={{ color: theme.danger, fontWeight: '900' }}
+            >
+              -{damagePopup.amount}
+            </ThemedText>
+          </Animated.View>
+        )}
       </View>
 
       <View style={styles.main}>
@@ -396,7 +534,7 @@ export default function BattleScreen() {
         ) : null}
 
         <View style={styles.handRow}>
-          {battle.playerHand.map((id) => {
+          {battle.playerHand.map((id, idx) => {
             const inst = profile.collection.find((c) => c.instanceId === id);
             const def = inst ? CARD_DEFS[inst.defId] : undefined;
             if (!def) return null;
@@ -404,7 +542,7 @@ export default function BattleScreen() {
             const canCast = battle.phase === 'player_turn';
             return (
               <Pressable
-                key={id}
+                key={`${id}-${idx}`}
                 onPress={() => handleCardPress(id)}
                 disabled={!canCast}
                 style={[
@@ -417,7 +555,7 @@ export default function BattleScreen() {
                 ]}
               >
                 <ThemedText
-                  key={`hand-name-${id}`}
+                  key={`hand-name-${id}-${idx}`}
                   type="caption"
                   style={{
                     color: isSelected ? theme.accentText : theme.text,
@@ -428,15 +566,13 @@ export default function BattleScreen() {
                 >
                   {def.name}
                 </ThemedText>
-                {def.kind === 'avatar' && (
-                  <ThemedText
-                    key={`hand-stats-${id}`}
-                    type="caption"
-                    style={{ color: isSelected ? theme.accentText : theme.textSecondary }}
-                  >
-                    ⚔{def.attack} ♥{def.health}
-                  </ThemedText>
-                )}
+                <ThemedText
+                  key={`hand-stats-${id}-${idx}`}
+                  type="caption"
+                  style={{ color: isSelected ? theme.accentText : theme.textSecondary }}
+                >
+                  ⚔{def.attack} ♥{def.health}
+                </ThemedText>
               </Pressable>
             );
           })}
@@ -457,6 +593,28 @@ export default function BattleScreen() {
               База игрока: {playerHp}/{playerMaxHp}
             </ThemedText>
             <BaseBar base={battle.playerBase} />
+            {damagePopup && damagePopup.side === 'player' && (
+              <Animated.View
+                pointerEvents="none"
+                style={[
+                  styles.damagePopup,
+                  {
+                    left: 20 + damagePopup.col * 40,
+                    top: -30,
+                    opacity: popupOpacity,
+                    transform: [{ scale: popupScale }],
+                  },
+                ]}
+              >
+                <ThemedText
+                  key={`popup-text-${damagePopup.id}`}
+                  type="subtitle"
+                  style={{ color: theme.danger, fontWeight: '900' }}
+                >
+                  -{damagePopup.amount}
+                </ThemedText>
+              </Animated.View>
+            )}
           </View>
           <Button
             key={`end-turn-${battle.phase}`}
@@ -466,6 +624,38 @@ export default function BattleScreen() {
           />
         </View>
       </View>
+
+      {castFx && castDef && (
+        <Animated.View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, styles.castOverlay]}
+        >
+          <Animated.View
+            style={[
+              styles.castCard,
+              {
+                backgroundColor: theme.accent,
+                borderColor: theme.accentText,
+              },
+            ]}
+          >
+            <ThemedText
+              key={`cast-name-${castFx.id}`}
+              type="subtitle"
+              style={{ color: theme.accentText, fontWeight: '900' }}
+            >
+              {castDef.name}
+            </ThemedText>
+            <ThemedText
+              key={`cast-stats-${castFx.id}`}
+              type="small"
+              style={{ color: theme.accentText }}
+            >
+              ⚔{castDef.attack} ♥{castDef.health}
+            </ThemedText>
+          </Animated.View>
+        </Animated.View>
+      )}
 
       <AvatarDetailSheet
         visible={!!inspected}
@@ -665,5 +855,27 @@ const styles = StyleSheet.create({
     padding: Spacing.five,
     alignItems: 'center',
     gap: Spacing.three,
+  },
+  damagePopup: {
+    position: 'absolute',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 8,
+    backgroundColor: '#00000066',
+  },
+  castOverlay: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 1500,
+  },
+  castCard: {
+    paddingHorizontal: 24,
+    paddingVertical: 18,
+    borderRadius: 16,
+    borderWidth: 2,
+    alignItems: 'center',
+    gap: 6,
+    transform: [{ scale: 1.4 }],
+    opacity: 0.92,
   },
 });

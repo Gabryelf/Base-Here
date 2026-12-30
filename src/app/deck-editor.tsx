@@ -8,9 +8,20 @@ import { Panel } from '@/components/ui/panel';
 import { ThemedText } from '@/components/themed-text';
 import { useProfileStore } from '@/game/store';
 import { CARD_DEFS } from '@/game/starter-data';
-import { DECK_SIZE } from '@/game/types';
+import { DECK_MAX_SIZE, DECK_SIZE } from '@/game/types';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+
+type DraftSlot = {
+  token: string;      // уникальный ключ слота
+  instanceId: string; // ссылка на CardInstance
+};
+
+let tokenCounter = 0;
+function nextToken(): string {
+  tokenCounter += 1;
+  return `tok_${Date.now().toString(36)}_${tokenCounter}`;
+}
 
 export default function DeckEditorScreen() {
   const router = useRouter();
@@ -23,24 +34,40 @@ export default function DeckEditorScreen() {
   const updateDeck = useProfileStore((s) => s.updateDeck);
   const renameDeck = useProfileStore((s) => s.renameDeck);
 
-  // Локальный черновик, чтобы можно было отменить правки
-  const [draft, setDraft] = useState<string[]>(() => deck?.cardInstanceIds ?? []);
+  const [draft, setDraft] = useState<DraftSlot[]>(() =>
+    (deck?.cardInstanceIds ?? []).map((instanceId) => ({
+      token: nextToken(),
+      instanceId,
+    })),
+  );
   const [name, setName] = useState(deck?.name ?? '');
 
   const dirty = useMemo(() => {
     if (!deck) return false;
+    const draftIds = draft.map((d) => d.instanceId);
     const sameCards =
-      draft.length === deck.cardInstanceIds.length &&
-      draft.every((v, i) => v === deck.cardInstanceIds[i]);
+      draftIds.length === deck.cardInstanceIds.length &&
+      draftIds.every((v, i) => v === deck.cardInstanceIds[i]);
     return !sameCards || name.trim() !== deck.name;
   }, [draft, name, deck]);
 
   if (!deck) {
     return (
-      <View style={[styles.root, { backgroundColor: theme.background, paddingTop: insets.top + Spacing.four, padding: Spacing.four }]}>
+      <View
+        style={[
+          styles.root,
+          {
+            backgroundColor: theme.background,
+            paddingTop: insets.top + Spacing.four,
+            padding: Spacing.four,
+          },
+        ]}
+      >
         <Panel>
-          <ThemedText type="subtitle">Колода не найдена</ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">
+          <ThemedText key="nf-title" type="subtitle">
+            Колода не найдена
+          </ThemedText>
+          <ThemedText key="nf-desc" type="small" themeColor="textSecondary">
             Возможно, её удалили. Вернись к списку колод.
           </ThemedText>
         </Panel>
@@ -50,47 +77,40 @@ export default function DeckEditorScreen() {
     );
   }
 
-  // Сколько копий каждой карты уже в черновике
-  const usedByDef: Record<string, number> = {};
-  for (const instId of draft) {
-    const inst = collection.find((c) => c.instanceId === instId);
-    if (!inst) continue;
-    usedByDef[inst.defId] = (usedByDef[inst.defId] ?? 0) + 1;
-  }
-
-  // Сколько копий каждой карты доступно в коллекции (сумма copies по defId)
+  // Копии, доступные в коллекции
   const availableByDef: Record<string, number> = {};
   for (const inst of collection) {
     availableByDef[inst.defId] = (availableByDef[inst.defId] ?? 0) + inst.copies;
   }
 
-  function addCard(defId: string) {
-    if (draft.length >= DECK_SIZE) return;
-    const used = usedByDef[defId] ?? 0;
-    const avail = availableByDef[defId] ?? 0;
-    if (used >= avail) return;
-    // Берём первый экземпляр этого defId, который ещё не выбран (или можно выбрать несколько)
-    // Простая модель: instanceId не важен, храним defId-ы как псевдо-инстансы
-    // Но у нас Deck хранит cardInstanceIds. Сделаем так: добавляем копию того instanceId,
-    // которого ещё нет в draft, но с учётом copies.
-    // Упростим: draft хранит instanceId. Для карты с copies > 1 мы всё равно добавим один instanceId.
-    // Чтобы можно было положить 3 копии одного инстанса — используем клонированные id.
-    const inst = collection.find((c) => c.defId === defId);
-    if (!inst) return;
-    // создаём уникальный draft-ключ: instanceId + суффикс копии
-    const usedOfInst = draft.filter((x) => x.startsWith(inst.instanceId)).length;
-    const maxOfInst = inst.copies;
-    if (usedOfInst >= maxOfInst) return;
-    const key = usedOfInst === 0 ? inst.instanceId : `${inst.instanceId}#${usedOfInst}`;
-    setDraft((prev) => [...prev, key]);
+  function usedInDraft(defId: string): number {
+    let n = 0;
+    for (const slot of draft) {
+      const inst = collection.find((c) => c.instanceId === slot.instanceId);
+      if (inst?.defId === defId) n++;
+    }
+    return n;
   }
 
-  function removeCardAt(index: number) {
-    setDraft((prev) => prev.filter((_, i) => i !== index));
+  function addCard(defId: string) {
+    if (draft.length >= DECK_MAX_SIZE) return;
+    const used = usedInDraft(defId);
+    const avail = availableByDef[defId] ?? 0;
+    if (used >= avail) return;
+    const inst = collection.find((c) => c.defId === defId);
+    if (!inst) return;
+    setDraft((prev) => [...prev, { token: nextToken(), instanceId: inst.instanceId }]);
+  }
+
+  function removeSlot(token: string) {
+    setDraft((prev) => prev.filter((s) => s.token !== token));
   }
 
   function save() {
-    updateDeck(deck!.id, draft);
+    updateDeck(
+      deck!.id,
+      draft.map((s) => s.instanceId),
+    );
     renameDeck(deck!.id, name);
     router.back();
   }
@@ -99,37 +119,30 @@ export default function DeckEditorScreen() {
     router.back();
   }
 
-  // Группируем коллекцию по defId для отображения
+  // Группы для отображения в коллекции
   const defGroups = useMemo(() => {
     const map = new Map<string, { defId: string; totalCopies: number; inDeck: number }>();
     for (const inst of collection) {
       const existing = map.get(inst.defId);
-      if (existing) {
-        existing.totalCopies += inst.copies;
-      } else {
-        map.set(inst.defId, {
-          defId: inst.defId,
-          totalCopies: inst.copies,
-          inDeck: 0,
-        });
-      }
+      if (existing) existing.totalCopies += inst.copies;
+      else map.set(inst.defId, { defId: inst.defId, totalCopies: inst.copies, inDeck: 0 });
     }
-    for (const key of draft) {
-      const baseId = key.split('#')[0];
-      const inst = collection.find((c) => c.instanceId === baseId);
-      if (inst) {
-        const g = map.get(inst.defId);
-        if (g) g.inDeck += 1;
-      }
+    for (const slot of draft) {
+      const inst = collection.find((c) => c.instanceId === slot.instanceId);
+      if (!inst) continue;
+      const g = map.get(inst.defId);
+      if (g) g.inDeck += 1;
     }
     return Array.from(map.values()).sort((a, b) =>
       (CARD_DEFS[a.defId]?.name ?? '').localeCompare(CARD_DEFS[b.defId]?.name ?? ''),
     );
   }, [collection, draft]);
 
+  const deckCount = draft.length;
+  const isReady = deckCount >= DECK_SIZE && deckCount <= DECK_MAX_SIZE;
+
   return (
     <View style={[styles.root, { backgroundColor: theme.background }]}>
-      {/* Верхняя панель */}
       <View
         style={[
           styles.topBar,
@@ -141,55 +154,78 @@ export default function DeckEditorScreen() {
         ]}
       >
         <View style={{ flex: 1 }}>
-          <ThemedText type="caption" themeColor="textSecondary">
+          <ThemedText key="editor-label" type="caption" themeColor="textSecondary">
             Редактор колоды
           </ThemedText>
-          <Pressable onPress={() => {/* переименование — пока просто текст */}}>
-            <ThemedText type="subtitle">{name}</ThemedText>
-          </Pressable>
+          <ThemedText key={`deck-name-${name}`} type="subtitle">
+            {name}
+          </ThemedText>
         </View>
         <ThemedText
+          key={`deck-count-${deckCount}`}
           type="subtitle"
           style={{
-            color: draft.length === DECK_SIZE ? theme.success : theme.warning,
+            color: isReady ? theme.success : theme.warning,
           }}
         >
-          {draft.length}/{DECK_SIZE}
+          {deckCount}/{DECK_MAX_SIZE}
         </ThemedText>
       </View>
 
-      {/* Слоты колоды */}
       <View style={styles.slotsSection}>
-        <ThemedText type="caption" themeColor="textSecondary" style={styles.sectionTitle}>
-          Колода
+        <ThemedText
+          key="slots-title"
+          type="caption"
+          themeColor="textSecondary"
+          style={styles.sectionTitle}
+        >
+          Колода ({DECK_SIZE}–{DECK_MAX_SIZE})
         </ThemedText>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.slotsRow}
         >
-          {Array.from({ length: DECK_SIZE }).map((_, i) => {
-            const key = draft[i];
-            const baseId = key?.split('#')[0];
-            const inst = baseId ? collection.find((c) => c.instanceId === baseId) : undefined;
-            const def = inst ? CARD_DEFS[inst.defId] : undefined;
-            if (!def) {
+          {Array.from({ length: DECK_MAX_SIZE }).map((_, i) => {
+            const slot = draft[i];
+            if (!slot) {
               return (
                 <View
-                  key={i}
+                  key={`empty-slot-${i}`}
                   style={[
                     styles.slot,
                     { borderColor: theme.border, backgroundColor: theme.backgroundElement },
                   ]}
                 >
-                  <ThemedText type="caption" themeColor="textSecondary">
+                  <ThemedText
+                    key={`empty-slot-label-${i}`}
+                    type="caption"
+                    themeColor="textSecondary"
+                  >
                     {i + 1}
                   </ThemedText>
                 </View>
               );
             }
+            const inst = collection.find((c) => c.instanceId === slot.instanceId);
+            const def = inst ? CARD_DEFS[inst.defId] : undefined;
+            if (!def) {
+              return (
+                <View
+                  key={`bad-slot-${slot.token}`}
+                  style={[
+                    styles.slot,
+                    { borderColor: theme.border, backgroundColor: theme.backgroundElement },
+                  ]}
+                />
+              );
+            }
             return (
-              <Pressable key={i} onPress={() => removeCardAt(i)} style={styles.slotWrap}>
+              <Pressable
+                key={slot.token}
+                onPress={() => removeSlot(slot.token)}
+                style={styles.slotWrap}
+              >
                 <View
                   style={[
                     styles.slotFilled,
@@ -197,17 +233,20 @@ export default function DeckEditorScreen() {
                   ]}
                 >
                   <ThemedText
+                    key={`slot-name-${slot.token}`}
                     type="caption"
                     style={{ color: theme.accentText, fontWeight: '700' }}
                     numberOfLines={2}
                   >
                     {def.name}
                   </ThemedText>
-                  {def.kind === 'avatar' && (
-                    <ThemedText type="caption" style={{ color: theme.accentText }}>
-                      ⚔{def.attack} ♥{def.health}
-                    </ThemedText>
-                  )}
+                  <ThemedText
+                    key={`slot-stats-${slot.token}`}
+                    type="caption"
+                    style={{ color: theme.accentText }}
+                  >
+                    ⚔{def.attack} ♥{def.health}
+                  </ThemedText>
                 </View>
               </Pressable>
             );
@@ -215,14 +254,18 @@ export default function DeckEditorScreen() {
         </ScrollView>
       </View>
 
-      {/* Коллекция */}
       <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.collectionContent}>
-        <ThemedText type="caption" themeColor="textSecondary" style={styles.sectionTitle}>
+        <ThemedText
+          key="collection-title"
+          type="caption"
+          themeColor="textSecondary"
+          style={styles.sectionTitle}
+        >
           Коллекция
         </ThemedText>
         {defGroups.length === 0 && (
           <Panel>
-            <ThemedText type="small" themeColor="textSecondary">
+            <ThemedText key="empty" type="small" themeColor="textSecondary">
               Коллекция пуста.
             </ThemedText>
           </Panel>
@@ -230,7 +273,7 @@ export default function DeckEditorScreen() {
         {defGroups.map(({ defId, totalCopies, inDeck }) => {
           const def = CARD_DEFS[defId];
           if (!def) return null;
-          const canAdd = inDeck < totalCopies && draft.length < DECK_SIZE;
+          const canAdd = inDeck < totalCopies && draft.length < DECK_MAX_SIZE;
           return (
             <Pressable
               key={defId}
@@ -246,18 +289,27 @@ export default function DeckEditorScreen() {
               ]}
             >
               <View style={{ flex: 1 }}>
-                <ThemedText type="smallBold">{def.name}</ThemedText>
-                <ThemedText type="caption" themeColor="textSecondary">
-                  {def.kind === 'avatar' ? `⚔${def.attack} ♥${def.health}` : 'Событие'} ·{' '}
-                  {def.rarity} · {def.description}
+                <ThemedText key={`c-name-${defId}`} type="smallBold">
+                  {def.name}
+                </ThemedText>
+                <ThemedText
+                  key={`c-stats-${defId}`}
+                  type="caption"
+                  themeColor="textSecondary"
+                >
+                  ⚔{def.attack} ♥{def.health} · {def.rarity} · {def.description}
                 </ThemedText>
               </View>
               <View style={{ alignItems: 'flex-end' }}>
-                <ThemedText type="smallBold">
+                <ThemedText key={`c-count-${defId}-${inDeck}`} type="smallBold">
                   {inDeck}/{totalCopies}
                 </ThemedText>
                 {canAdd && (
-                  <ThemedText type="caption" style={{ color: theme.success, fontWeight: '700' }}>
+                  <ThemedText
+                    key={`c-plus-${defId}`}
+                    type="caption"
+                    style={{ color: theme.success, fontWeight: '700' }}
+                  >
                     +
                   </ThemedText>
                 )}
@@ -268,7 +320,6 @@ export default function DeckEditorScreen() {
         <View style={{ height: Spacing.seven }} />
       </ScrollView>
 
-      {/* Нижняя панель действий */}
       <View
         style={[
           styles.bottomBar,
@@ -281,6 +332,7 @@ export default function DeckEditorScreen() {
       >
         <Button label="Отмена" variant="ghost" onPress={cancel} style={{ flex: 1 }} />
         <Button
+          key={`save-${dirty ? 'on' : 'off'}`}
           label="Сохранить"
           onPress={save}
           disabled={!dirty}

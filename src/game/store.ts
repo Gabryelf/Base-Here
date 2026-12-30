@@ -6,6 +6,7 @@ import { makeStarterProfile, makeId } from './starter-data';
 import type { Deck, Flight, PlayerProfile, Resources } from './types';
 import {
   COLONY_MAX_HOURS,
+  DECK_MAX_SIZE,
   DECK_SIZE,
   FLIGHT_CANCEL_REFUND,
   MAX_DECK_COUNT,
@@ -15,36 +16,20 @@ type ProfileStore = {
   profile: PlayerProfile;
   hydrated: boolean;
   setHydrated: (v: boolean) => void;
-
-  // ресурсы
   addResources: (delta: Partial<Resources>) => void;
-
-  // профиль
   replaceProfile: (p: PlayerProfile) => void;
   resetProfile: () => void;
-
-  // колоды
   createDeck: (name?: string) => string | null;
   deleteDeck: (deckId: string) => void;
   renameDeck: (deckId: string, name: string) => void;
   updateDeck: (deckId: string, cardInstanceIds: string[]) => void;
   setActiveDeck: (deckId: string) => void;
-
-  // флот
   setActiveShip: (shipId: string) => void;
-
-  // полёты
   startFlight: (planetId: string) => { ok: boolean; reason?: string };
   cancelFlight: () => void;
   completeFlightIfDue: () => void;
-
-  // колонии
   collectColonyIncome: (planetId: string) => { amount: number } | null;
-
-  // тестовая победа над ботом
   simulateBotWin: (planetId: string) => void;
-
-  // звёзды картам
   addStarsToCards: (cardInstanceIds: string[], stars: number) => void;
 };
 
@@ -107,23 +92,25 @@ export const useProfileStore = create<ProfileStore>()(
           },
         })),
 
+      // ВАЖНО: обрезаем до DECK_MAX_SIZE (30), а не до DECK_SIZE (10)
       updateDeck: (deckId, cardInstanceIds) =>
         set((state) => ({
           profile: {
             ...state.profile,
             decks: state.profile.decks.map((d) =>
               d.id === deckId
-                ? { ...d, cardInstanceIds: cardInstanceIds.slice(0, DECK_SIZE) }
+                ? { ...d, cardInstanceIds: cardInstanceIds.slice(0, DECK_MAX_SIZE) }
                 : d,
             ),
           },
         })),
 
+      // ВАЖНО: активной можно сделать колоду с >= DECK_SIZE (10) карт
       setActiveDeck: (deckId) =>
         set((state) => {
           const deck = state.profile.decks.find((d) => d.id === deckId);
           if (!deck) return state;
-          if (deck.cardInstanceIds.length !== DECK_SIZE) return state;
+          if (deck.cardInstanceIds.length < DECK_SIZE) return state;
           return { profile: { ...state.profile, activeDeckId: deckId } };
         }),
 
@@ -286,5 +273,4 @@ export const useProfileStore = create<ProfileStore>()(
   ),
 );
 
-/** Удобный хук — только ресурсы */
 export const useResources = () => useProfileStore((s) => s.profile.resources);

@@ -8,11 +8,10 @@ import { ThemedText } from '@/components/themed-text';
 import { useProfileStore } from '@/game/store';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { DECK_SIZE, MAX_DECK_COUNT } from '@/game/types';
+import { DECK_MAX_SIZE, DECK_SIZE, MAX_DECK_COUNT } from '@/game/types';
 
 function confirmDelete(name: string, onYes: () => void) {
   if (Platform.OS === 'web') {
-    // eslint-disable-next-line no-alert
     if (typeof window !== 'undefined' && window.confirm(`Удалить колоду «${name}»?`)) onYes();
     return;
   }
@@ -37,31 +36,40 @@ export default function DecksScreen() {
     <ScreenShell title="Колоды">
       {decks.length === 0 && (
         <Panel>
-          <ThemedText type="small" themeColor="textSecondary">
-            У тебя пока нет колод. Создай первую — и соберём 10 карт из коллекции.
+          <ThemedText key="no-decks" type="small" themeColor="textSecondary">
+            У тебя пока нет колод. Создай первую — и соберём {DECK_SIZE}–{DECK_MAX_SIZE} карт из коллекции.
           </ThemedText>
         </Panel>
       )}
 
       {decks.map((d) => {
         const isActive = d.id === activeId;
-        const ready = d.cardInstanceIds.length === DECK_SIZE;
+        const size = d.cardInstanceIds.length;
+        const ready = size >= DECK_SIZE && size <= DECK_MAX_SIZE;
         return (
           <Panel key={d.id} style={styles.deckPanel}>
             <View style={styles.deckHeader}>
               <View style={{ flex: 1 }}>
-                <ThemedText type="subtitle">
+                <ThemedText key={`name-${d.id}-${isActive}`} type="subtitle">
                   {d.name}
                   {isActive ? ' · активная' : ''}
                 </ThemedText>
-                <ThemedText type="caption" themeColor="textSecondary">
-                  {d.cardInstanceIds.length}/{DECK_SIZE} карт
-                  {!ready ? ' · не готова' : ready && !isActive ? ' · готова к бою' : ''}
+                <ThemedText
+                  key={`count-${d.id}-${size}`}
+                  type="caption"
+                  themeColor="textSecondary"
+                >
+                  {size}/{DECK_MAX_SIZE} карт
+                  {!ready ? ` · не готова (нужно ≥${DECK_SIZE})` : ready && !isActive ? ' · готова к бою' : ''}
                 </ThemedText>
               </View>
               {isActive && (
                 <View style={[styles.badge, { backgroundColor: theme.accent }]}>
-                  <ThemedText type="caption" style={{ color: theme.accentText, fontWeight: '700' }}>
+                  <ThemedText
+                    key={`active-badge-${d.id}`}
+                    type="caption"
+                    style={{ color: theme.accentText, fontWeight: '700' }}
+                  >
                     В БОЙ
                   </ThemedText>
                 </View>
@@ -77,6 +85,7 @@ export default function DecksScreen() {
               />
               {!isActive && ready && (
                 <Button
+                  key={`activate-${d.id}`}
                   label="Сделать активной"
                   onPress={() => setActiveDeck(d.id)}
                   style={{ flex: 1 }}
@@ -88,7 +97,11 @@ export default function DecksScreen() {
               onPress={() => confirmDelete(d.name, () => deleteDeck(d.id))}
               style={styles.deleteBtn}
             >
-              <ThemedText type="caption" style={{ color: theme.danger, fontWeight: '700' }}>
+              <ThemedText
+                key={`del-${d.id}`}
+                type="caption"
+                style={{ color: theme.danger, fontWeight: '700' }}
+              >
                 Удалить колоду
               </ThemedText>
             </Pressable>
@@ -97,6 +110,7 @@ export default function DecksScreen() {
       })}
 
       <Button
+        key={`create-${decks.length}`}
         label={canCreate ? '+ Новая колода' : `Лимит колод (${MAX_DECK_COUNT})`}
         disabled={!canCreate}
         onPress={() => {
@@ -106,9 +120,9 @@ export default function DecksScreen() {
       />
 
       <Panel>
-        <ThemedText type="caption" themeColor="textSecondary">
-          Правила: колода — ровно {DECK_SIZE} карт. Активной можно сделать только готовую
-          колоду. Максимум {MAX_DECK_COUNT} колод.
+        <ThemedText key="rules" type="caption" themeColor="textSecondary">
+          Правила: в колоде от {DECK_SIZE} до {DECK_MAX_SIZE} карт. Активной можно сделать
+          колоду, где ≥ {DECK_SIZE} карт. Максимум {MAX_DECK_COUNT} колод.
         </ThemedText>
       </Panel>
     </ScreenShell>

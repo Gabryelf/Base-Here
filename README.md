@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://img.shields.io/badge/version-0.0.2-4f9eff?style=for-the-badge" alt="version" />
+<img src="https://img.shields.io/badge/version-0.0.9-4f9eff?style=for-the-badge" alt="version" />
 <img src="https://img.shields.io/badge/Expo-SDK%2058-000020?style=for-the-badge&logo=expo&logoColor=white" alt="expo" />
 <img src="https://img.shields.io/badge/React%20Native-0.76-61dafb?style=for-the-badge&logo=react&logoColor=white" alt="react-native" />
 <img src="https://img.shields.io/badge/TypeScript-5.x-3178c6?style=for-the-badge&logo=typescript&logoColor=white" alt="ts" />

@@ -5,7 +5,7 @@ import { ScreenShell } from '@/components/screen-shell';
 import { Panel } from '@/components/ui/panel';
 import { Button } from '@/components/ui/button';
 import { ThemedText } from '@/components/themed-text';
-import { useProfileStore } from '@/game/store';
+import { useProfileStore, shipUpgradeCost } from '@/game/store';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -22,7 +22,9 @@ export default function FleetScreen() {
   const activeShipId = useProfileStore((s) => s.profile.activeShipId);
   const activeFlight = useProfileStore((s) => s.profile.activeFlight);
   const planets = useProfileStore((s) => s.profile.planets);
+  const resources = useProfileStore((s) => s.profile.resources);
   const setActiveShip = useProfileStore((s) => s.setActiveShip);
+  const upgradeShip = useProfileStore((s) => s.upgradeShip);
   const cancelFlight = useProfileStore((s) => s.cancelFlight);
   const completeFlightIfDue = useProfileStore((s) => s.completeFlightIfDue);
 
@@ -42,11 +44,12 @@ export default function FleetScreen() {
 
   return (
     <ScreenShell title="Флот">
-      {/* Активный полёт */}
       {activeFlight && flyingTo && (
         <Panel style={{ gap: Spacing.three }}>
-          <ThemedText type="subtitle">Идёт полёт → {flyingTo.name}</ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">
+          <ThemedText key="flight-title" type="subtitle">
+            Идёт полёт → {flyingTo.name}
+          </ThemedText>
+          <ThemedText key="flight-timer" type="small" themeColor="textSecondary">
             Осталось: {formatDuration(activeFlight.arrivesAt - now)}
           </ThemedText>
           <View style={{ gap: Spacing.two }}>
@@ -57,7 +60,7 @@ export default function FleetScreen() {
                   Math.max(1, activeFlight.arrivesAt - activeFlight.startedAt)
               }
             />
-            <ThemedText type="caption" themeColor="textSecondary">
+            <ThemedText key="flight-info" type="caption" themeColor="textSecondary">
               Потрачено ⛽ {activeFlight.fuelSpent}. При отмене вернётся 50%.
             </ThemedText>
           </View>
@@ -69,16 +72,20 @@ export default function FleetScreen() {
         </Panel>
       )}
 
-      {/* Список кораблей */}
       {ships.map((ship) => {
         const isActive = ship.id === activeShipId;
+        const cost = shipUpgradeCost(ship.upgradeLevel);
+        const canUpgrade = resources.materials >= cost;
         return (
           <Panel key={ship.id} style={{ gap: Spacing.two }}>
             <View style={styles.shipHeader}>
-              <ThemedText type="subtitle">{ship.name}</ThemedText>
+              <ThemedText key={`ship-${ship.id}`} type="subtitle">
+                {ship.name}
+              </ThemedText>
               {isActive && (
                 <View style={[styles.badge, { backgroundColor: theme.accent }]}>
                   <ThemedText
+                    key={`active-${ship.id}`}
                     type="caption"
                     style={{ color: theme.accentText, fontWeight: '700' }}
                   >
@@ -87,13 +94,13 @@ export default function FleetScreen() {
                 </View>
               )}
             </View>
-            <ThemedText type="small" themeColor="textSecondary">
+            <ThemedText key={`fuel-${ship.id}`} type="small" themeColor="textSecondary">
               Расход топлива: ×{ship.fuelEfficiency.toFixed(2)}
             </ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">
+            <ThemedText key={`hp-${ship.id}`} type="small" themeColor="textSecondary">
               Бонус HP базы: +{ship.baseBonusHp} · Резерв колоды: {ship.deckReserve}
             </ThemedText>
-            <ThemedText type="caption" themeColor="textSecondary">
+            <ThemedText key={`lvl-${ship.id}`} type="caption" themeColor="textSecondary">
               Уровень апгрейда: {ship.upgradeLevel}
             </ThemedText>
             {!isActive && !activeFlight && (
@@ -104,17 +111,29 @@ export default function FleetScreen() {
               />
             )}
             {!isActive && activeFlight && (
-              <ThemedText type="caption" themeColor="textSecondary">
+              <ThemedText key={`no-change-${ship.id}`} type="caption" themeColor="textSecondary">
                 Нельзя менять корабль в полёте
               </ThemedText>
             )}
+            <View style={{ flexDirection: 'row', gap: Spacing.two, marginTop: Spacing.two }}>
+              <Button
+                label={canUpgrade ? `Улучшить ⚙${cost}` : `Нужно ⚙${cost}`}
+                variant={canUpgrade ? 'primary' : 'ghost'}
+                disabled={!canUpgrade}
+                onPress={() => upgradeShip(ship.id)}
+                style={{ flex: 1 }}
+              />
+            </View>
+            <ThemedText key={`upgrade-desc-${ship.id}`} type="caption" themeColor="textSecondary">
+              Апгрейд: +1 HP базы, +2 к резерву колоды, +1 к уровню.
+            </ThemedText>
           </Panel>
         );
       })}
 
       <Panel>
-        <ThemedText type="small" themeColor="textSecondary">
-          Апгрейд корабля за материалы появится в v0.0.7. Пока доступен один корабль.
+        <ThemedText key="materials-note" type="small" themeColor="textSecondary">
+          Материалы (⚙): сейчас {resources.materials}. Их дают за победы в бою.
         </ThemedText>
       </Panel>
     </ScreenShell>
