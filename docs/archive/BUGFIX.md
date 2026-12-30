@@ -126,3 +126,13 @@
 - **Щит не виден в ячейке** → если `cell.shields > 0`, `avatarBody` получает золотую обводку (`borderWidth: 2, borderColor: '#ffb300'`).
 - **Лог боя без фильтров** → в `BattleLogSheet` добавлены кнопки «Все / Мои / Врага». Фильтр по `entry.side`.
 - **Подсказка при тапе на вражескую ячейку — кто по ней бьёт** → функция `whoTargetsEnemyCell(row, col)` в `useBattle`. Пока не подключена к UI — в v0.1.6.
+
+## v0.1.6 (эта версия)
+
+- **Коллекция — плоский список, не удобно** → сетка карточек 4×3 (`CardTile`), каждая — иконка (PNG из `assets/cards/` или fallback-кружок с буквой), имя, ⚔/♥, звёзды.
+- **Нет героев, все колоды безымянные** → добавлены `HeroDef` и `HeroState` в профиле. `Deck.heroId` — привязка колоды к герою. Один герой — одна колода. Создание колоды через `createDeck(heroId)` проверяет, что у героя ещё нет колоды и он открыт.
+- **Нет синергии** → `checkHeroUnlock()` после покупок/бустеров считает уникальные `defId` по редкостям. При 5+ разных карт редкости — открывается герой с соответствующим `unlockRarity`. `HERO_UNLOCK_COUNT = 5`.
+- **Пассивка героя не работает в бою** → `HeroPassive` (`attack_bonus`, `base_hp_bonus`). `initBattle` принимает `heroPassive`, применяет `base_hp_bonus` к `playerBase`. `makeCell` принимает `attackBonus`, применяет к `currentAtk` при касте. Бот играет без пассивки (`attackBonus = 0`).
+- **`PlanetDetails` внутри `map.tsx` — файл раздут** → вынесен в `src/components/map/planet-details.tsx`. `map.tsx` теперь только список + модалка.
+- **`shop.tsx` — 400+ строк** → разбит на `MarketTab` и `BoostersTab` в `src/components/shop/`. `shop.tsx` — только переключение вкладок.
+- **`whoTargetsEnemyCell` не подключён** → функция осталась в `useBattle`, готова к подключению в v0.1.7.
