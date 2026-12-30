@@ -1,6 +1,5 @@
 // src/game/types.ts
 
-/** Ресурсы игрока */
 export type Resources = {
   credits: number;
   fuel: number;
@@ -9,13 +8,9 @@ export type Resources = {
   equipment: number;
 };
 
-/** Редкость карты */
 export type Rarity = 'common' | 'rare' | 'epic' | 'legendary';
-
-/** Тип карты */
 export type CardKind = 'avatar';
 
-/** Спел (активный приём аватара при атаке) */
 export type SpellId =
   | 'none'
   | 'double_strike'
@@ -25,7 +20,6 @@ export type SpellId =
   | 'shield_self'
   | 'snipe_back';
 
-/** Пассивный навык */
 export type SkillId =
   | 'none'
   | 'damage_aura'
@@ -34,14 +28,12 @@ export type SkillId =
   | 'veteran'
   | 'unyielding';
 
-/** Цель атаки */
 export type TargetPriority =
   | 'base'
   | 'strongest_avatar'
   | 'weakest_avatar'
   | 'random_avatar';
 
-/** Триггер при появлении на поле */
 export type SummonTrigger =
   | 'none'
   | 'repair_base'
@@ -49,7 +41,6 @@ export type SummonTrigger =
   | 'shield_self'
   | 'shield_aura';
 
-/** Триггер при гибели */
 export type DeathTrigger =
   | 'none'
   | 'return_to_deck'
@@ -57,14 +48,8 @@ export type DeathTrigger =
   | 'shuffle_from_discard'
   | 'heal_ally';
 
-/** Триггер при перемещении */
-export type MoveTrigger =
-  | 'none'
-  | 'heal_self'
-  | 'buff_atk'
-  | 'shield_self';
+export type MoveTrigger = 'none' | 'heal_self' | 'buff_atk' | 'shield_self';
 
-/** Определение карты в каталоге */
 export type CardDef = {
   id: string;
   name: string;
@@ -83,7 +68,6 @@ export type CardDef = {
   description: string;
 };
 
-/** Экземпляр карты в коллекции игрока */
 export type CardInstance = {
   instanceId: string;
   defId: string;
@@ -91,14 +75,12 @@ export type CardInstance = {
   copies: number;
 };
 
-/** Колода */
 export type Deck = {
   id: string;
   name: string;
   cardInstanceIds: string[];
 };
 
-/** Корабль */
 export type Ship = {
   id: string;
   name: string;
@@ -108,7 +90,6 @@ export type Ship = {
   upgradeLevel: number;
 };
 
-/** Планета */
 export type Planet = {
   id: string;
   name: string;
@@ -122,7 +103,6 @@ export type Planet = {
   stationLevel: number;
 };
 
-/** Полёт на планету */
 export type Flight = {
   planetId: string;
   startedAt: number;
@@ -130,13 +110,11 @@ export type Flight = {
   fuelSpent: number;
 };
 
-/** Состояние колонии (доход) */
 export type ColonyState = {
   planetId: string;
   lastCollectedAt: number;
 };
 
-/** Профиль игрока */
 export type PlayerProfile = {
   playerId: string;
   displayName: string;
@@ -153,7 +131,6 @@ export type PlayerProfile = {
   colonies: ColonyState[];
 };
 
-/** Ячейка поля в бою */
 export type BattleCell = {
   cardInstanceId: string;
   defId: string;
@@ -163,13 +140,9 @@ export type BattleCell = {
   attackCount?: number;
 };
 
-/** Поле 5×5 */
 export type BattleField = BattleCell[][];
-
-/** База */
 export type BaseState = number[];
 
-/** Тип записи в логе боя */
 export type BattleLogEntryType =
   | 'turn_start'
   | 'cast'
@@ -180,7 +153,6 @@ export type BattleLogEntryType =
   | 'info'
   | 'winner';
 
-/** Запись в логе боя */
 export type BattleLogEntry = {
   id: string;
   turn: number;
@@ -189,7 +161,21 @@ export type BattleLogEntry = {
   text: string;
 };
 
-/** Состояние боя */
+/**
+ * Всплывающий урон.
+ * - kind: 'base' — над ячейкой базы в столбце col
+ * - kind: 'avatar' — над ячейкой (row, col) на поле
+ * - side — чья сторона (куда прилетело)
+ */
+export type DamagePopup = {
+  id: number;
+  side: 'player' | 'enemy';
+  kind: 'base' | 'avatar';
+  row?: number;
+  col: number;
+  amount: number;
+};
+
 export type BattleState = {
   planetId: string;
   opponent: 'bot' | 'player';
@@ -215,10 +201,8 @@ export type BattleState = {
   log: BattleLogEntry[];
 };
 
-/** Редкость бустера */
 export type BoosterRarity = 'common' | 'rare' | 'epic';
 
-/** Описание бустера */
 export type BoosterDef = {
   id: BoosterRarity;
   name: string;
@@ -228,28 +212,23 @@ export type BoosterDef = {
   weights: Record<Rarity, number>;
 };
 
-/** Константы боя */
 export const BASE_CELL_HP = 10;
 export const FIELD_SIZE = 5;
 export const HAND_SIZE = 3;
 export const ROW_UNLOCK_THRESHOLD = 2;
 
-/** Константы колод */
 export const DECK_SIZE = 10;
 export const DECK_MAX_SIZE = 30;
 export const MAX_DECK_COUNT = 5;
 
-/** Константы экономики */
 export const COLONY_MAX_HOURS = 24;
 export const FLIGHT_CANCEL_REFUND = 0.5;
 export const SIMULATE_BOT_WIN = true;
 
-/** Константы рынка */
 export const MARKET_EXCHANGE_RATE = 0.5;
 export const MARKET_DISCOUNT_PER_STATION = 0.05;
 export const MAX_STATION_LEVEL = 3;
 
-/** Константы флота */
 export const SHIP_UPGRADE_BASE_COST = 5;
 export const SHIP_UPGRADE_STEP = 3;
 export const MAX_SHIP_LEVEL = 3;

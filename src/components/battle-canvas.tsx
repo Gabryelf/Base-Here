@@ -1,9 +1,15 @@
 // src/components/battle-canvas.tsx
-import { Pressable, StyleSheet, View } from 'react-native';
-import { FIELD_SIZE, type BattleCell, type BattleField } from '@/game/types';
+import { Animated, Pressable, StyleSheet, View } from 'react-native';
+import {
+  FIELD_SIZE,
+  type BattleCell,
+  type BattleField,
+  type DamagePopup,
+} from '@/game/types';
 import { CARD_DEFS } from '@/game/starter-data';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { ThemedText } from '@/components/themed-text';
 
 type Side = 'player' | 'enemy';
 
@@ -12,11 +18,15 @@ type Props = {
   side: Side;
   onCellPress?: (row: number, col: number) => void;
   onCellInfo?: (cell: BattleCell) => void;
+  onOwnAvatarPress?: (row: number, col: number) => void;
   isCellTappable?: (row: number, col: number) => boolean;
   isCellHighlighted?: (row: number, col: number) => boolean;
   targetCells?: Array<{ row: number; col: number }>;
-  /** Строки, доступные для каста — для индикаторов */
   availableRows?: Set<number>;
+  /** Всплывающий урон, который нужно показать на этом поле (только для совпадающей стороны) */
+  damagePopup?: DamagePopup | null;
+  /** Animated.Value для opacity попапа */
+  popupOpacity?: Animated.Value;
 };
 
 const RARITY_COLOR: Record<string, string> = {
@@ -31,18 +41,22 @@ export function BattleCanvas({
   side,
   onCellPress,
   onCellInfo,
+  onOwnAvatarPress,
   isCellTappable,
   isCellHighlighted,
   targetCells,
   availableRows,
+  damagePopup,
+  popupOpacity,
 }: Props) {
   const theme = useTheme();
-  // Инвертировано: база игрока внизу, значит строка 0 (ближняя к базе) снизу.
-  // Для врага — зеркально: база в хедере (сверху), строка 0 (ближняя к базе врага) сверху.
   const rowsOrder = side === 'player' ? [4, 3, 2, 1, 0] : [0, 1, 2, 3, 4];
 
   const isTargetCell = (row: number, col: number) =>
     targetCells?.some((t) => t.row === row && t.col === col) ?? false;
+
+  // Показывать ли попап на этом поле
+  const popupForThisSide = damagePopup && damagePopup.side === side ? damagePopup : null;
 
   return (
     <View style={styles.field}>
@@ -56,6 +70,7 @@ export function BattleCanvas({
                 const color = def ? RARITY_COLOR[def.rarity] ?? theme.accent : 'transparent';
                 const highlighted = isCellHighlighted?.(row, col) ?? false;
                 const isTarget = isTargetCell(row, col);
+                const hasShield = (cell?.shields ?? 0) > 0;
                 return (
                   <View
                     key={col}
@@ -74,12 +89,25 @@ export function BattleCanvas({
                             : highlighted
                               ? theme.accent
                               : theme.border,
-                        borderWidth: isTarget ? 3 : cell ? 2 : highlighted ? 2 : 1,
+                        borderWidth: isTarget
+                          ? 3
+                          : cell
+                            ? 2
+                            : highlighted
+                              ? 2
+                              : 1,
                         borderStyle: highlighted && !cell ? 'dashed' : 'solid',
                       },
                     ]}
                   >
-                    {cell && <AvatarShape color={color} atk={cell.currentAtk} hp={cell.currentHp} />}
+                    {cell && (
+                      <AvatarShape
+                        color={color}
+                        atk={cell.currentAtk}
+                        hp={cell.currentHp}
+                        hasShield={hasShield}
+                      />
+                    )}
                     {isTarget && (
                       <View
                         pointerEvents="none"
@@ -93,6 +121,29 @@ export function BattleCanvas({
           ))}
         </View>
 
+        {/* Всплывающий урон над конкретной ячейкой (kind === 'avatar') */}
+        {popupForThisSide && popupForThisSide.kind === 'avatar' && popupOpacity && (
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.avatarPopup,
+              {
+                top: `${((popupForThisSide.row ?? 0) / FIELD_SIZE) * 100}%`,
+                left: `${(popupForThisSide.col / FIELD_SIZE) * 100}%`,
+                opacity: popupOpacity,
+              },
+            ]}
+          >
+            <ThemedText
+              key={`av-popup-${popupForThisSide.id}`}
+              type="subtitle"
+              style={{ color: theme.danger, fontWeight: '900' }}
+            >
+              -{popupForThisSide.amount}
+            </ThemedText>
+          </Animated.View>
+        )}
+
         <View style={styles.touchGrid} pointerEvents="box-none">
           {rowsOrder.map((row) => (
             <View key={row} style={styles.gridRow} pointerEvents="box-none">
@@ -100,13 +151,19 @@ export function BattleCanvas({
                 const cell = field[row][col];
                 const tappable = isCellTappable ? isCellTappable(row, col) : false;
                 const infoAvailable = !!cell && !!onCellInfo;
-                const interactive = tappable || infoAvailable;
+                const ownAvatarAvailable = !!cell && side === 'player' && !!onOwnAvatarPress;
+                const interactive = tappable || infoAvailable || ownAvatarAvailable;
                 return (
                   <Pressable
                     key={col}
                     onPress={() => {
-                      if (tappable && onCellPress) onCellPress(row, col);
-                      else if (infoAvailable && onCellInfo && cell) onCellInfo(cell);
+                      if (tappable && onCellPress) {
+                        onCellPress(row, col);
+                      } else if (ownAvatarAvailable && onOwnAvatarPress && cell) {
+                        onOwnAvatarPress(row, col);
+                      } else if (infoAvailable && onCellInfo && cell) {
+                        onCellInfo(cell);
+                      }
                     }}
                     disabled={!interactive}
                     pointerEvents={interactive ? 'auto' : 'box-none'}
@@ -123,10 +180,26 @@ export function BattleCanvas({
   );
 }
 
-function AvatarShape({ color, atk, hp }: { color: string; atk: number; hp: number }) {
+function AvatarShape({
+  color,
+  atk,
+  hp,
+  hasShield,
+}: {
+  color: string;
+  atk: number;
+  hp: number;
+  hasShield: boolean;
+}) {
   return (
     <View style={styles.avatar}>
-      <View style={[styles.avatarBody, { backgroundColor: color }]} />
+      <View
+        style={[
+          styles.avatarBody,
+          { backgroundColor: color },
+          hasShield && styles.avatarBodyShield,
+        ]}
+      />
       <View style={styles.statsRow}>
         <StatBar value={atk} color="#ef4444" />
         <StatBar value={hp} color="#22c55e" />
@@ -249,6 +322,10 @@ const styles = StyleSheet.create({
     maxWidth: 26,
     maxHeight: 26,
   },
+  avatarBodyShield: {
+    borderWidth: 2,
+    borderColor: '#ffb300',
+  },
   statsRow: {
     flexDirection: 'row',
     gap: 4,
@@ -271,5 +348,13 @@ const styles = StyleSheet.create({
   },
   touchCell: {
     flex: 1,
+  },
+  avatarPopup: {
+    position: 'absolute',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+    backgroundColor: '#00000066',
+    transform: [{ translateX: '-50%' }, { translateY: '-100%' }],
   },
 });

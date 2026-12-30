@@ -9,6 +9,7 @@ import {
   botChooseAction,
   canPlaceAt,
   checkWinner,
+  effectiveAttack,
   getAvailableRows,
   initBattle,
   makeCell,
@@ -20,11 +21,13 @@ import {
   shuffle,
 } from '@/game/battle-engine';
 import {
+  FIELD_SIZE,
   HAND_SIZE,
   type BattleCell,
   type BattleLogEntry,
   type BattleState,
   type CardDef,
+  type DamagePopup,
 } from '@/game/types';
 
 export function useBattle() {
@@ -53,12 +56,7 @@ export function useBattle() {
     hp: number;
   } | null>(null);
   const [castFx, setCastFx] = useState<{ defId: string; id: number } | null>(null);
-  const [damagePopup, setDamagePopup] = useState<{
-    side: 'player' | 'enemy';
-    col: number;
-    amount: number;
-    id: number;
-  } | null>(null);
+  const [damagePopup, setDamagePopup] = useState<DamagePopup | null>(null);
   const popupOpacity = useRef(new Animated.Value(0)).current;
   const popupScale = useRef(new Animated.Value(0.5)).current;
 
@@ -120,9 +118,15 @@ export function useBattle() {
     return () => clearTimeout(t);
   }, [castFx]);
 
-  function showDamagePopup(side: 'player' | 'enemy', col: number, amount: number) {
+  function showDamagePopup(
+    side: 'player' | 'enemy',
+    kind: 'base' | 'avatar',
+    col: number,
+    amount: number,
+    row?: number,
+  ) {
     if (amount <= 0) return;
-    setDamagePopup({ side, col, amount, id: Date.now() });
+    setDamagePopup({ id: Date.now(), side, kind, row, col, amount });
   }
 
   function runEnemyTurn() {
@@ -219,16 +223,29 @@ export function useBattle() {
 
     const winner = checkWinner(atkFromEnemy.newTargetBase, atkFromPlayer.newTargetBase);
 
-    const enemyCol = atkFromPlayer.baseDamageByCol.findIndex((v) => v > 0);
-    if (enemyCol >= 0) showDamagePopup('enemy', enemyCol, atkFromPlayer.baseDamageByCol[enemyCol]);
-    else {
-      const playerCol = atkFromEnemy.baseDamageByCol.findIndex((v) => v > 0);
-      if (playerCol >= 0) {
-        showDamagePopup('player', playerCol, atkFromEnemy.baseDamageByCol[playerCol]);
+    // Показ всплывающего урона: приоритет — урон по базе, потом по аватарам
+    const enemyBaseCol = atkFromPlayer.baseDamageByCol.findIndex((v) => v > 0);
+    if (enemyBaseCol >= 0) {
+      showDamagePopup('enemy', 'base', enemyBaseCol, atkFromPlayer.baseDamageByCol[enemyBaseCol]);
+    } else {
+      const playerBaseCol = atkFromEnemy.baseDamageByCol.findIndex((v) => v > 0);
+      if (playerBaseCol >= 0) {
+        showDamagePopup(
+          'player',
+          'base',
+          playerBaseCol,
+          atkFromEnemy.baseDamageByCol[playerBaseCol],
+        );
+      } else if (atkFromEnemy.deaths.length > 0) {
+        // Кто-то из наших погиб — покажем урон по последнему погибшему
+        const d = atkFromEnemy.deaths[0];
+        showDamagePopup('player', 'avatar', d.col, d.cell.currentHp, d.row);
+      } else if (atkFromPlayer.deaths.length > 0) {
+        const d = atkFromPlayer.deaths[0];
+        showDamagePopup('enemy', 'avatar', d.col, d.cell.currentHp, d.row);
       }
     }
 
-    // В конце хода: рука (3 карты) → в сброс, раздаём 3 новые
     let finalPlayerHand = battle.playerHand;
     let finalPlayerDrawPile = battle.drawPile;
     let finalPlayerDiscard = battle.playerDiscard;
@@ -286,11 +303,6 @@ export function useBattle() {
     if (winner) finalize(winner);
   }
 
-  /**
-   * Выбор карты. Тап по карте в руке — выбор (подсветка).
-   * Тап по другой — переключение. Тап по той же — снять выбор.
-   * Рука НЕ меняется — все 3 карты остаются в руке до каста.
-   */
   function handleCardPress(cardInstanceId: string) {
     if (!battle || battle.phase !== 'player_turn') return;
     setSelectedCard(selectedCard === cardInstanceId ? null : cardInstanceId);
@@ -298,12 +310,6 @@ export function useBattle() {
     setTargetCells([]);
   }
 
-  /**
-   * Каст карты в ячейку.
-   * Выбранная карта уходит в сброс.
-   * Невыбранные (остальные в руке) возвращаются в колоду (перемешиваются).
-   * Рука становится пустой — в конце хода раздадутся 3 новые.
-   */
   function handleCellPress(row: number, col: number) {
     if (!battle || battle.phase !== 'player_turn') return;
     if (!selectedCard) {
@@ -327,11 +333,8 @@ export function useBattle() {
     newField[row][col] = cell;
     const newBase = [...battle.playerBase];
 
-    // Невыбранные карты возвращаются в колоду
     const unselected = battle.playerHand.filter((id) => id !== selectedCard);
     const newDrawPile = shuffle([...battle.drawPile, ...unselected]);
-
-    // В руке остаётся только то, что не вернули. После каста выбранной — рука пуста.
     const newHand: string[] = [];
 
     const summon = processSummonTrigger(
@@ -380,10 +383,12 @@ export function useBattle() {
     setTargetCells([]);
   }
 
+  /** Тап по вражескому аватару — открыть превью */
   function handleCellInfo(cell: BattleCell) {
     setInspected({ defId: cell.defId, atk: cell.currentAtk, hp: cell.currentHp });
   }
 
+  /** Тап по своему аватару — показать, куда он бьёт */
   function handleOwnAvatarPress(row: number, col: number) {
     if (!battle) return;
     const cell = battle.playerField[row][col];
@@ -409,10 +414,27 @@ export function useBattle() {
     }
   }
 
+  /** Кто из моих аватаров бьёт по вражеской ячейке (row, col) в этом ходу */
+  function whoTargetsEnemyCell(row: number, col: number): string[] {
+    if (!battle) return [];
+    const names: string[] = [];
+    for (let r = 0; r < FIELD_SIZE; r++) {
+      for (let c = 0; c < FIELD_SIZE; c++) {
+        const cell = battle.playerField[r][c];
+        if (!cell) continue;
+        const target = pickTarget(battle.playerField, r, c, battle.enemyBase, battle.enemyField);
+        if (!target) continue;
+        if (target.type === 'avatar' && target.row === row && target.col === col) {
+          const def = CARD_DEFS[cell.defId];
+          names.push(`${def?.name ?? '?'} (⚔${effectiveAttack(battle.playerField, r, c)})`);
+        }
+      }
+    }
+    return names;
+  }
+
   function endTurn() {
     if (!battle || battle.phase !== 'player_turn') return;
-    // Если карта выбрана, но не поставлена — сбрасываем выбор, карта остаётся в руке.
-    // В runEnemyTurn рука уйдёт в сброс целиком, раздадутся 3 новые.
     setBattle({ ...battle, phase: 'enemy_turn' });
     setSelectedCard(null);
     setMessage(null);
@@ -531,6 +553,7 @@ export function useBattle() {
     castCell: handleCellPress,
     inspectCell: handleCellInfo,
     inspectOwnAvatar: handleOwnAvatarPress,
+    whoTargetsEnemyCell,
     endTurn,
     closeResult: () => setShowResult(false),
     closeLog: () => setShowLog(false),

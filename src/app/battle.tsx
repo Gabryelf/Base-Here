@@ -1,5 +1,5 @@
 // src/app/battle.tsx
-import { StyleSheet, View } from 'react-native';
+import { Animated, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '@/components/ui/button';
 import { Panel } from '@/components/ui/panel';
@@ -66,6 +66,15 @@ export default function BattleScreen() {
     );
   }
 
+  const enemyBasePopup =
+    b.damagePopup && b.damagePopup.kind === 'base' && b.damagePopup.side === 'enemy'
+      ? b.damagePopup
+      : null;
+  const playerBasePopup =
+    b.damagePopup && b.damagePopup.kind === 'base' && b.damagePopup.side === 'player'
+      ? b.damagePopup
+      : null;
+
   return (
     <View style={[styles.root, { backgroundColor: theme.background }]}>
       <BattleHeader
@@ -76,6 +85,29 @@ export default function BattleScreen() {
         onOpenLog={b.openLog}
         onSurrender={b.goLobby}
       />
+
+      {enemyBasePopup && (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.basePopup,
+            {
+              top: insets.top + 90,
+              right: 20 + enemyBasePopup.col * 40,
+              opacity: b.popupOpacity,
+              transform: [{ scale: b.popupScale }],
+            },
+          ]}
+        >
+          <ThemedText
+            key={`enemy-base-popup-${enemyBasePopup.id}`}
+            type="subtitle"
+            style={{ color: theme.danger, fontWeight: '900' }}
+          >
+            -{enemyBasePopup.amount}
+          </ThemedText>
+        </Animated.View>
+      )}
 
       <View style={styles.mainOuter}>
         <View style={styles.main}>
@@ -93,6 +125,8 @@ export default function BattleScreen() {
               side="enemy"
               onCellInfo={b.inspectCell}
               targetCells={b.targetCells}
+              damagePopup={b.damagePopup}
+              popupOpacity={b.popupOpacity}
             />
           </View>
 
@@ -116,9 +150,12 @@ export default function BattleScreen() {
               side="player"
               onCellPress={b.castCell}
               onCellInfo={b.inspectCell}
+              onOwnAvatarPress={b.inspectOwnAvatar}
               isCellTappable={b.isPlayerCellTappable}
               isCellHighlighted={b.isPlayerCellHighlighted}
               availableRows={b.availableRows}
+              damagePopup={b.damagePopup}
+              popupOpacity={b.popupOpacity}
             />
           </View>
         </View>
@@ -137,7 +174,45 @@ export default function BattleScreen() {
         onEndTurn={b.endTurn}
       />
 
+      {playerBasePopup && (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.basePopup,
+            {
+              bottom: insets.bottom + 200,
+              left: 20 + playerBasePopup.col * 40,
+              opacity: b.popupOpacity,
+              transform: [{ scale: b.popupScale }],
+            },
+          ]}
+        >
+          <ThemedText
+            key={`player-base-popup-${playerBasePopup.id}`}
+            type="subtitle"
+            style={{ color: theme.danger, fontWeight: '900' }}
+          >
+            -{playerBasePopup.amount}
+          </ThemedText>
+        </Animated.View>
+      )}
+
       <BattleHintOverlay def={b.selectedDef} />
+
+      {b.message && (
+        <View pointerEvents="none" style={[styles.messageOverlay, { bottom: insets.bottom + 130 }]}>
+          <View
+            style={[
+              styles.messageBox,
+              { backgroundColor: theme.background, borderColor: theme.border },
+            ]}
+          >
+            <ThemedText key={`msg-${b.message}`} type="caption" themeColor="textSecondary">
+              {b.message}
+            </ThemedText>
+          </View>
+        </View>
+      )}
 
       {b.castFx && <BattleCastOverlay defId={b.castFx.defId} id={b.castFx.id} />}
 
@@ -186,5 +261,27 @@ const styles = StyleSheet.create({
   fieldBlock: {
     flex: 1,
     minHeight: 0,
+  },
+  basePopup: {
+    position: 'absolute',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 8,
+    backgroundColor: '#00000066',
+    zIndex: 900,
+  },
+  messageOverlay: {
+    position: 'absolute',
+    left: Spacing.three,
+    right: Spacing.three,
+    alignItems: 'center',
+    zIndex: 850,
+  },
+  messageBox: {
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two,
+    maxWidth: 420,
   },
 });

@@ -1,5 +1,5 @@
 // src/components/battle/battle-log-sheet.tsx
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ThemedText } from '@/components/themed-text';
@@ -12,6 +12,8 @@ type Props = {
   log: BattleLogEntry[];
   onClose: () => void;
 };
+
+type Filter = 'all' | 'player' | 'enemy';
 
 const TYPE_COLOR: Record<string, string> = {
   turn_start: '#5b9dff',
@@ -28,6 +30,7 @@ export function BattleLogSheet({ visible, log, onClose }: Props) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const scrollRef = useRef<ScrollView | null>(null);
+  const [filter, setFilter] = useState<Filter>('all');
 
   useEffect(() => {
     if (!visible) return;
@@ -39,8 +42,11 @@ export function BattleLogSheet({ visible, log, onClose }: Props) {
 
   if (!visible) return null;
 
+  const filtered =
+    filter === 'all' ? log : log.filter((e) => e.side === filter);
+
   const grouped = new Map<number, BattleLogEntry[]>();
-  for (const e of log) {
+  for (const e of filtered) {
     const arr = grouped.get(e.turn) ?? [];
     arr.push(e);
     grouped.set(e.turn, arr);
@@ -89,6 +95,43 @@ export function BattleLogSheet({ visible, log, onClose }: Props) {
           </Pressable>
         </View>
 
+        {/* Фильтры */}
+        <View
+          style={[
+            styles.filtersRow,
+            { borderBottomColor: theme.border, backgroundColor: theme.backgroundElement },
+          ]}
+        >
+          {(['all', 'player', 'enemy'] as Filter[]).map((f) => {
+            const active = filter === f;
+            const label = f === 'all' ? 'Все' : f === 'player' ? 'Мои' : 'Врага';
+            return (
+              <Pressable
+                key={f}
+                onPress={() => setFilter(f)}
+                style={[
+                  styles.filterBtn,
+                  {
+                    backgroundColor: active ? theme.accent : theme.backgroundSelected,
+                    borderColor: theme.border,
+                  },
+                ]}
+              >
+                <ThemedText
+                  key={`filter-${f}-${active}`}
+                  type="caption"
+                  style={{
+                    color: active ? theme.accentText : theme.text,
+                    fontWeight: '700',
+                  }}
+                >
+                  {label}
+                </ThemedText>
+              </Pressable>
+            );
+          })}
+        </View>
+
         <ScrollView
           ref={scrollRef}
           style={{ flex: 1 }}
@@ -115,11 +158,8 @@ export function BattleLogSheet({ visible, log, onClose }: Props) {
                     styles.entryRow,
                     {
                       backgroundColor:
-                        entry.side === 'player'
-                          ? theme.accent + '11'
-                          : theme.danger + '11',
-                      borderLeftColor:
-                        TYPE_COLOR[entry.type] ?? theme.border,
+                        entry.side === 'player' ? theme.accent + '11' : theme.danger + '11',
+                      borderLeftColor: TYPE_COLOR[entry.type] ?? theme.border,
                     },
                   ]}
                 >
@@ -164,6 +204,20 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.two,
     borderRadius: Radius.md,
     borderWidth: 1,
+  },
+  filtersRow: {
+    flexDirection: 'row',
+    gap: Spacing.two,
+    padding: Spacing.two,
+    borderBottomWidth: 1,
+  },
+  filterBtn: {
+    flex: 1,
+    paddingVertical: Spacing.one,
+    paddingHorizontal: Spacing.two,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    alignItems: 'center',
   },
   entryRow: {
     paddingVertical: Spacing.one,
