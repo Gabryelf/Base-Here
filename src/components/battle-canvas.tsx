@@ -14,7 +14,6 @@ type Props = {
   onCellInfo?: (cell: BattleCell) => void;
   isCellTappable?: (row: number, col: number) => boolean;
   isCellHighlighted?: (row: number, col: number) => boolean;
-  /** Ячейки, в которые идёт атака от выбранного аватара (подсвечиваются красным кольцом) */
   targetCells?: Array<{ row: number; col: number }>;
 };
 
@@ -169,6 +168,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'stretch',
     gap: Spacing.one,
+    // Ограничиваем высоту — поле всегда квадратное
+    aspectRatio: 1,
+    maxHeight: '100%',
   },
   rowIndicators: {
     width: 6,

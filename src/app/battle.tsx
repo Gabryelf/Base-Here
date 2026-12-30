@@ -1,7 +1,7 @@
 // src/app/battle.tsx
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '@/components/ui/button';
 import { Panel } from '@/components/ui/panel';
@@ -31,8 +31,6 @@ import {
 } from '@/game/types';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-
-const useNative = Platform.OS !== 'web';
 
 export default function BattleScreen() {
   const router = useRouter();
@@ -70,14 +68,7 @@ export default function BattleScreen() {
   const popupOpacity = useRef(new Animated.Value(0)).current;
   const popupScale = useRef(new Animated.Value(0.5)).current;
 
-  // Цель атаки выбранного аватара (для подсветки)
   const [targetCells, setTargetCells] = useState<Array<{ row: number; col: number }>>([]);
-  const [inspectedCell, setInspectedCell] = useState<{ row: number; col: number } | null>(null);
-  const [previewTarget, setPreviewTarget] = useState<{
-    side: 'base' | 'avatar';
-    col?: number;
-    row?: number;
-  } | null>(null);
 
   const goLobby = useCallback(() => {
     router.replace('/(tabs)/map');
@@ -118,12 +109,12 @@ export default function BattleScreen() {
       Animated.timing(popupOpacity, {
         toValue: 1,
         duration: 160,
-        useNativeDriver: useNative,
+        useNativeDriver: false,
       }),
       Animated.spring(popupScale, {
         toValue: 1,
         friction: 4,
-        useNativeDriver: useNative,
+        useNativeDriver: false,
       }),
     ]).start();
     const t = setTimeout(() => {
@@ -131,7 +122,7 @@ export default function BattleScreen() {
         toValue: 0,
         duration: 500,
         delay: 400,
-        useNativeDriver: useNative,
+        useNativeDriver: false,
       }).start(() => setDamagePopup(null));
     }, 600);
     return () => clearTimeout(t);
@@ -221,25 +212,36 @@ export default function BattleScreen() {
       }
     }
 
+    // СЕМАНТИКА РУКИ: не сбрасываем текущую руку, а дотягиваем до HAND_SIZE.
+    // Неиспользованные карты остаются в руке.
     let finalPlayerHand = battle.playerHand;
     let finalPlayerDrawPile = battle.drawPile;
     let finalPlayerDiscard = battle.playerDiscard;
+
     if (!winner) {
-      const handToDiscard = [...battle.playerHand];
-      const discardForRefill = [...battle.playerDiscard, ...handToDiscard];
-      const refill = refillHand(battle.drawPile, discardForRefill, HAND_SIZE);
+      const refill = refillHand(
+        battle.playerHand,
+        battle.drawPile,
+        battle.playerDiscard,
+        HAND_SIZE,
+      );
       finalPlayerHand = refill.hand;
       finalPlayerDrawPile = refill.drawPile;
       finalPlayerDiscard = refill.discard;
     }
 
+    // То же для бота — его рука сохраняется, дотягиваем до HAND_SIZE
     let finalEnemyHand = newEnemyHand;
     let finalEnemyDrawPile = battle.enemyDrawPile;
     let finalEnemyDiscard = battle.enemyDiscard;
+
     if (!winner) {
-      const enemyHandToDiscard = [...newEnemyHand];
-      const enemyDiscardForRefill = [...battle.enemyDiscard, ...enemyHandToDiscard];
-      const refill = refillHand(battle.enemyDrawPile, enemyDiscardForRefill, HAND_SIZE);
+      const refill = refillHand(
+        newEnemyHand,
+        battle.enemyDrawPile,
+        battle.enemyDiscard,
+        HAND_SIZE,
+      );
       finalEnemyHand = refill.hand;
       finalEnemyDrawPile = refill.drawPile;
       finalEnemyDiscard = refill.discard;
@@ -267,6 +269,7 @@ export default function BattleScreen() {
 
   function handleCardPress(cardInstanceId: string) {
     if (!battle || battle.phase !== 'player_turn') return;
+    // Тап по другой карте переключает выбор, тап по той же — снимает выбор
     setSelectedCard(selectedCard === cardInstanceId ? null : cardInstanceId);
     setMessage(null);
   }
@@ -325,45 +328,12 @@ export default function BattleScreen() {
     setInspected({ defId: cell.defId, atk: cell.currentAtk, hp: cell.currentHp });
   }
 
-  /** Тап по своему аватару — показать, куда он будет бить */
-  function handleOwnAvatarPress(row: number, col: number) {
-    if (!battle) return;
-    const cell = battle.playerField[row][col];
-    if (!cell) return;
-    setInspectedCell({ row, col });
-    const target = pickTarget(
-      battle.playerField,
-      row,
-      col,
-      battle.enemyBase,
-      battle.enemyField,
-    );
-    if (!target) {
-      setTargetCells([]);
-      setPreviewTarget(null);
-      setMessage('Цели нет');
-      return;
-    }
-    if (target.type === 'base') {
-      // Подсветить ячейку базы врага в этом столбце (визуально сложно — подсветим сам столбец полем)
-      setTargetCells([{ row: 0, col: target.col }]);
-      setPreviewTarget({ side: 'base', col: target.col });
-      setMessage(`Цель: база врага (столбец ${target.col + 1})`);
-    } else {
-      setTargetCells([{ row: target.row, col: target.col }]);
-      setPreviewTarget({ side: 'avatar', row: target.row, col: target.col });
-      setMessage(`Цель: аватар (${target.row + 1},${target.col + 1})`);
-    }
-  }
-
   function endTurn() {
     if (!battle || battle.phase !== 'player_turn') return;
     setBattle({ ...battle, phase: 'enemy_turn' });
     setSelectedCard(null);
     setMessage(null);
     setTargetCells([]);
-    setPreviewTarget(null);
-    setInspectedCell(null);
   }
 
   function finalize(winner: 'player' | 'enemy') {
@@ -461,25 +431,22 @@ export default function BattleScreen() {
 
   const castDef = castFx ? CARD_DEFS[castFx.defId] : null;
   const selectedDef: CardDef | null = selectedCard
-    ? CARD_DEFS[
-        profile.collection.find((c) => c.instanceId === selectedCard)?.defId ?? ''
-      ] ?? null
+    ? CARD_DEFS[profile.collection.find((c) => c.instanceId === selectedCard)?.defId ?? ''] ?? null
     : null;
 
-  // Подсказка по триггерам выбранной карты
   const triggerHints: string[] = [];
   if (selectedDef) {
     if (selectedDef.onSummon !== 'none') {
-      triggerHints.push(`При появлении: ${describeTrigger('summon', selectedDef.onSummon)}`);
+      triggerHints.push(`При появлении: ${describeTrigger(selectedDef.onSummon)}`);
     }
     if (selectedDef.onDeath !== 'none') {
-      triggerHints.push(`При гибели: ${describeTrigger('death', selectedDef.onDeath)}`);
+      triggerHints.push(`При гибели: ${describeTrigger(selectedDef.onDeath)}`);
     }
     if (selectedDef.spell !== 'none') {
-      triggerHints.push(`Спел: ${describeTrigger('spell', selectedDef.spell)}`);
+      triggerHints.push(`Спел: ${describeTrigger(selectedDef.spell)}`);
     }
     if (selectedDef.skill !== 'none') {
-      triggerHints.push(`Навык: ${describeTrigger('skill', selectedDef.skill)}`);
+      triggerHints.push(`Навык: ${describeTrigger(selectedDef.skill)}`);
     }
     triggerHints.push(`Цель атаки: ${describePriority(selectedDef.priority)}`);
     if (selectedDef.alternative !== selectedDef.priority) {
@@ -489,6 +456,7 @@ export default function BattleScreen() {
 
   return (
     <View style={[styles.root, { backgroundColor: theme.background }]}>
+      {/* ХЕДЕР */}
       <View
         style={[
           styles.header,
@@ -534,50 +502,54 @@ export default function BattleScreen() {
         )}
       </View>
 
-      <View style={styles.main}>
-        <View style={styles.fieldBlock}>
-          <ThemedText
-            key="enemy-field-label"
-            type="caption"
-            themeColor="textSecondary"
-            style={{ marginBottom: 2 }}
-          >
-            Поле противника
-          </ThemedText>
-          <BattleCanvas
-            field={battle.enemyField}
-            side="enemy"
-            onCellInfo={handleCellInfo}
-            targetCells={targetCells}
-          />
-        </View>
+      {/* ОСНОВНОЙ КОНТЕНТ — центрируем и ограничиваем ширину */}
+      <View style={styles.mainOuter}>
+        <View style={styles.main}>
+          <View style={styles.fieldBlock}>
+            <ThemedText
+              key="enemy-field-label"
+              type="caption"
+              themeColor="textSecondary"
+              style={{ marginBottom: 2 }}
+            >
+              Поле противника
+            </ThemedText>
+            <BattleCanvas
+              field={battle.enemyField}
+              side="enemy"
+              onCellInfo={handleCellInfo}
+              targetCells={targetCells}
+            />
+          </View>
 
-        <View style={styles.divider}>
-          <ThemedText key={`turn-${battle.turn}`} type="caption" themeColor="textSecondary">
-            Ход {battle.turn}
-          </ThemedText>
-        </View>
+          <View style={styles.divider}>
+            <ThemedText key={`turn-${battle.turn}`} type="caption" themeColor="textSecondary">
+              Ход {battle.turn}
+            </ThemedText>
+          </View>
 
-        <View style={styles.fieldBlock}>
-          <ThemedText
-            key={`player-field-label-${selectedCard ? 'sel' : 'idle'}`}
-            type="caption"
-            themeColor="textSecondary"
-            style={{ marginBottom: 2 }}
-          >
-            {selectedCard ? 'Твоё поле — тапни подсвеченную ячейку' : 'Твоё поле'}
-          </ThemedText>
-          <BattleCanvas
-            field={battle.playerField}
-            side="player"
-            onCellPress={handleCellPress}
-            onCellInfo={handleCellInfo}
-            isCellTappable={isPlayerCellTappable}
-            isCellHighlighted={isPlayerCellHighlighted}
-          />
+          <View style={styles.fieldBlock}>
+            <ThemedText
+              key={`player-field-label-${selectedCard ? 'sel' : 'idle'}`}
+              type="caption"
+              themeColor="textSecondary"
+              style={{ marginBottom: 2 }}
+            >
+              {selectedCard ? 'Твоё поле — тапни подсвеченную ячейку' : 'Твоё поле'}
+            </ThemedText>
+            <BattleCanvas
+              field={battle.playerField}
+              side="player"
+              onCellPress={handleCellPress}
+              onCellInfo={handleCellInfo}
+              isCellTappable={isPlayerCellTappable}
+              isCellHighlighted={isPlayerCellHighlighted}
+            />
+          </View>
         </View>
       </View>
 
+      {/* ФУТЕР — рука + база */}
       <View
         style={[
           styles.footer,
@@ -597,27 +569,6 @@ export default function BattleScreen() {
             {message}
           </ThemedText>
         ) : null}
-
-        {/* Подсказка по триггерам выбранной карты */}
-        {selectedDef && triggerHints.length > 0 && (
-          <View style={styles.hintBox}>
-            <ThemedText
-              key={`hint-title-${selectedDef.id}`}
-              type="smallBold"
-            >
-              {selectedDef.name}
-            </ThemedText>
-            {triggerHints.map((h, i) => (
-              <ThemedText
-                key={`hint-${selectedDef.id}-${i}`}
-                type="caption"
-                themeColor="textSecondary"
-              >
-                • {h}
-              </ThemedText>
-            ))}
-          </View>
-        )}
 
         <View style={styles.handRow}>
           {battle.playerHand.map((id, idx) => {
@@ -711,6 +662,40 @@ export default function BattleScreen() {
         </View>
       </View>
 
+      {/* СЛОЙ ПОДСКАЗКИ — абсолютный, не влияет на layout */}
+      {selectedDef && triggerHints.length > 0 && (
+        <View
+          pointerEvents="none"
+          style={[
+            styles.hintOverlay,
+            { bottom: insets.bottom + 150 },
+          ]}
+        >
+          <View
+            style={[
+              styles.hintBox,
+              {
+                backgroundColor: theme.background,
+                borderColor: theme.border,
+              },
+            ]}
+          >
+            <ThemedText key={`hint-title-${selectedDef.id}`} type="smallBold">
+              {selectedDef.name}
+            </ThemedText>
+            {triggerHints.map((h, i) => (
+              <ThemedText
+                key={`hint-${selectedDef.id}-${i}`}
+                type="caption"
+                themeColor="textSecondary"
+              >
+                • {h}
+              </ThemedText>
+            ))}
+          </View>
+        </View>
+      )}
+
       {castFx && castDef && (
         <Animated.View
           pointerEvents="none"
@@ -762,30 +747,22 @@ export default function BattleScreen() {
   );
 }
 
-function describeTrigger(
-  type: 'summon' | 'death' | 'spell' | 'skill',
-  value: string,
-): string {
+function describeTrigger(value: string): string {
   const map: Record<string, string> = {
-    // summon
     repair_base: '+3 hp слабейшей ячейке базы',
     summon_drone_if_alone: 'если рядом пусто — призвать дрона',
     shield_self: '+1 щит себе',
     shield_aura: '+1 щит соседям по строке',
-    // death
     return_to_deck: 'вернуться в колоду',
     draw_random: 'взять случайную карту',
     shuffle_from_discard: 'вернуть карту из сброса в колоду',
     heal_ally: 'вылечить союзника на 2',
-    // spell
     double_strike: 'каждая вторая атака — двойной удар',
     pierce: 'игнорирует 1 защиты',
     aoe_side: 'задевает соседние столбцы',
     heal_self: 'лечится на 1 при атаке',
     snipe_back: 'бьёт в центральный столбец',
-    // skill
     damage_aura: '+1 атаки соседям по строке',
-    shield_aura_skill: '+1 щит соседям по строке',
     scavenger: '+1 кредит при победе',
     veteran: 'быстрее получает звёзды',
     unyielding: 'не умирает с первого удара',
@@ -934,8 +911,15 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     gap: Spacing.two,
   },
+  // Центрируем поле и ограничиваем ширину
+  mainOuter: {
+    flex: 1,
+    alignItems: 'center',
+  },
   main: {
     flex: 1,
+    width: '100%',
+    maxWidth: 520,
     paddingHorizontal: Spacing.two,
     paddingVertical: Spacing.two,
     gap: Spacing.two,
@@ -968,13 +952,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: Spacing.two,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   handCard: {
-    flex: 1,
-    padding: Spacing.two,
+    width: 96,          // фиксированная ширина
+    height: 68,         // фиксированная высота
+    padding: Spacing.one,
     borderRadius: Radius.md,
     borderWidth: 1.5,
-    minHeight: 56,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,
@@ -1010,10 +995,20 @@ const styles = StyleSheet.create({
     transform: [{ scale: 1.4 }],
     opacity: 0.92,
   },
+  // Слой подсказки — абсолютный, поверх всего
+  hintOverlay: {
+    position: 'absolute',
+    left: Spacing.three,
+    right: Spacing.three,
+    alignItems: 'center',
+    zIndex: 800,
+  },
   hintBox: {
-    backgroundColor: '#00000022',
-    borderRadius: 8,
-    padding: 6,
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: Spacing.two,
     gap: 2,
+    maxWidth: 420,
+    width: '100%',
   },
 });

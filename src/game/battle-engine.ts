@@ -186,29 +186,25 @@ export function pickTarget(
   return null;
 }
 
-/**
- * Нанести урон аватару.
- * pierce: если true, щит игнорируется (весь урон идёт в hp).
- * unyieldingUsed: если true, unyielding уже сработал на этой карте (не срабатывает повторно).
- */
 export function applyDamage(
   cell: BattleCell,
   damage: number,
-  opts: { pierce?: boolean; unyieldingUsed?: boolean } = {},
+  flags: { unyieldingUsed?: boolean } = {},
 ): { died: boolean; newHp: number } {
   const def = CARD_DEFS[cell.defId];
+  const shields = cell.shields ?? 0;
   let dmg = damage;
-  if (!opts.pierce) {
-    const shields = cell.shields ?? 0;
-    if (shields > 0) {
-      const absorbed = Math.min(shields, dmg);
-      cell.shields = shields - absorbed;
-      dmg -= absorbed;
-    }
+  let newShields = shields;
+  if (newShields > 0) {
+    const absorbed = Math.min(newShields, dmg);
+    newShields -= absorbed;
+    dmg -= absorbed;
+    cell.shields = newShields;
   }
   let newHp = cell.currentHp - dmg;
-  if (newHp <= 0 && def?.skill === 'unyielding' && !opts.unyieldingUsed) {
+  if (newHp <= 0 && def?.skill === 'unyielding' && !flags.unyieldingUsed) {
     newHp = 1;
+    flags.unyieldingUsed = true;
   }
   const died = newHp <= 0;
   cell.currentHp = Math.max(0, newHp);
@@ -221,7 +217,7 @@ export function processDeathTrigger(
   ownDrawPile: string[],
   ownHand: string[],
   ownDiscard: string[],
-  _ownBase: BaseState,
+  ownBase: BaseState,
 ): {
   newDrawPile: string[];
   newHand: string[];
@@ -290,7 +286,7 @@ export function processSummonTrigger(
   newHand: string[];
   newDrawPile: string[];
 } {
-  const newField = field.map((r) => r.map((c) => (c ? { ...c } : (null as unknown as BattleCell))));
+  let newField = field.map((r) => r.map((c) => (c ? { ...c } : (null as unknown as BattleCell))));
   const newBase = [...base];
   const newHand = [...hand];
   const newDrawPile = [...drawPile];
@@ -352,14 +348,25 @@ export function processSummonTrigger(
   return { newField, newBase, newHand, newDrawPile };
 }
 
+/**
+ * Дотягивает руку до handSize, НЕ сбрасывая то, что уже есть.
+ * Если в колоде недостаточно карт — замешивает сброс.
+ * Если и сброса нет — возвращает руку, сколько получилось.
+ *
+ * @param currentHand — уже имеющиеся карты в руке
+ * @param drawPile — колода
+ * @param discard — сброс
+ * @param handSize — целевой размер руки
+ */
 export function refillHand(
+  currentHand: string[],
   drawPile: string[],
   discard: string[],
   handSize: number = HAND_SIZE,
 ): { hand: string[]; drawPile: string[]; discard: string[] } {
   let pile = [...drawPile];
   let disc = [...discard];
-  const hand: string[] = [];
+  const hand = [...currentHand];
 
   while (hand.length < handSize) {
     if (pile.length === 0) {
@@ -433,8 +440,6 @@ export function resolveAttacks(params: {
       const target = pickTarget(newAttackerField, row, col, newTargetBase, newTargetField);
       if (!target) continue;
 
-      const isPierce = def.spell === 'pierce';
-
       if (target.type === 'base') {
         const before = newTargetBase[target.col];
         newTargetBase[target.col] = Math.max(0, newTargetBase[target.col] - dmg);
@@ -457,7 +462,7 @@ export function resolveAttacks(params: {
       } else {
         const victim = newTargetField[target.row][target.col];
         if (victim) {
-          const { died } = applyDamage(victim, dmg, { pierce: isPierce });
+          const { died } = applyDamage(victim, dmg);
           totalDamage += dmg;
           if (died) {
             deaths.push({ row: target.row, col: target.col, cell: victim });
@@ -572,8 +577,8 @@ export function initBattle(params: {
 
   const playerPile = shuffle([...playerDeck]);
   const enemyPile = shuffle([...enemyDeck]);
-  const playerStart = refillHand(playerPile, [], HAND_SIZE);
-  const enemyStart = refillHand(enemyPile, [], HAND_SIZE);
+  const playerStart = refillHand([], playerPile, [], HAND_SIZE);
+  const enemyStart = refillHand([], enemyPile, [], HAND_SIZE);
 
   return {
     planetId,
