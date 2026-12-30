@@ -2,35 +2,71 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
-import { makeStarterProfile, makeId } from './starter-data';
-import type { Deck, Flight, PlayerProfile, Resources } from './types';
+import { BOOSTER_DEFS, CARD_DEFS, makeStarterProfile, makeId } from './starter-data';
+import type {
+  BoosterRarity,
+  Deck,
+  Flight,
+  PlayerProfile,
+  Rarity,
+  Resources,
+} from './types';
 import {
   COLONY_MAX_HOURS,
   DECK_MAX_SIZE,
   DECK_SIZE,
   FLIGHT_CANCEL_REFUND,
+  MARKET_DISCOUNT_PER_STATION,
+  MARKET_EXCHANGE_RATE,
   MAX_DECK_COUNT,
+  MAX_SHIP_LEVEL,
+  MAX_STATION_LEVEL,
+  SHIP_UPGRADE_BASE_COST,
+  SHIP_UPGRADE_STEP,
 } from './types';
+
+/** Стоимость апгрейда корабля на следующий уровень */
+export function shipUpgradeCost(level: number): number {
+  return SHIP_UPGRADE_BASE_COST + level * SHIP_UPGRADE_STEP;
+}
 
 type ProfileStore = {
   profile: PlayerProfile;
   hydrated: boolean;
   setHydrated: (v: boolean) => void;
+
   addResources: (delta: Partial<Resources>) => void;
   replaceProfile: (p: PlayerProfile) => void;
   resetProfile: () => void;
+
   createDeck: (name?: string) => string | null;
   deleteDeck: (deckId: string) => void;
   renameDeck: (deckId: string, name: string) => void;
   updateDeck: (deckId: string, cardInstanceIds: string[]) => void;
   setActiveDeck: (deckId: string) => void;
+
   setActiveShip: (shipId: string) => void;
+  upgradeShip: (shipId: string) => { ok: boolean; reason?: string };
+
   startFlight: (planetId: string) => { ok: boolean; reason?: string };
   cancelFlight: () => void;
   completeFlightIfDue: () => void;
+
   collectColonyIncome: (planetId: string) => { amount: number } | null;
   simulateBotWin: (planetId: string) => void;
+  upgradeStation: (planetId: string) => { ok: boolean; reason?: string };
+
   addStarsToCards: (cardInstanceIds: string[], stars: number) => void;
+
+  /** Обмен на рынке: from → to, количество from */
+  exchangeResource: (
+    from: keyof Resources,
+    to: keyof Resources,
+    amount: number,
+  ) => { ok: boolean; reason?: string };
+
+  /** Открыть бустер: возвращает выпавшие карты (defId[]) и списывает кредиты */
+  openBooster: (boosterId: BoosterRarity) => { ok: boolean; reason?: string; cards?: string[] };
 };
 
 export const useProfileStore = create<ProfileStore>()(
@@ -92,7 +128,6 @@ export const useProfileStore = create<ProfileStore>()(
           },
         })),
 
-      // ВАЖНО: обрезаем до DECK_MAX_SIZE (30), а не до DECK_SIZE (10)
       updateDeck: (deckId, cardInstanceIds) =>
         set((state) => ({
           profile: {
@@ -105,7 +140,6 @@ export const useProfileStore = create<ProfileStore>()(
           },
         })),
 
-      // ВАЖНО: активной можно сделать колоду с >= DECK_SIZE (10) карт
       setActiveDeck: (deckId) =>
         set((state) => {
           const deck = state.profile.decks.find((d) => d.id === deckId);
@@ -120,6 +154,40 @@ export const useProfileStore = create<ProfileStore>()(
           if (!state.profile.ships.find((s) => s.id === shipId)) return state;
           return { profile: { ...state.profile, activeShipId: shipId } };
         }),
+
+      upgradeShip: (shipId) => {
+        const state = get();
+        const ship = state.profile.ships.find((s) => s.id === shipId);
+        if (!ship) return { ok: false, reason: 'Корабль не найден' };
+        if (ship.upgradeLevel >= MAX_SHIP_LEVEL) {
+          return { ok: false, reason: 'Максимальный уровень' };
+        }
+        const cost = shipUpgradeCost(ship.upgradeLevel);
+        if (state.profile.resources.materials < cost) {
+          return { ok: false, reason: `Не хватает материалов (нужно ${cost})` };
+        }
+        set({
+          profile: {
+            ...state.profile,
+            resources: {
+              ...state.profile.resources,
+              materials: state.profile.resources.materials - cost,
+            },
+            ships: state.profile.ships.map((s) =>
+              s.id === shipId
+                ? {
+                    ...s,
+                    upgradeLevel: s.upgradeLevel + 1,
+                    baseBonusHp: s.baseBonusHp + 2,
+                    fuelEfficiency: Math.max(0.7, s.fuelEfficiency - 0.1),
+                    deckReserve: s.deckReserve + 2,
+                  }
+                : s,
+            ),
+          },
+        });
+        return { ok: true };
+      },
 
       startFlight: (planetId) => {
         const state = get();
@@ -222,12 +290,22 @@ export const useProfileStore = create<ProfileStore>()(
         set((state) => {
           const planet = state.profile.planets.find((p) => p.id === planetId);
           if (!planet || !planet.unlocked) return state;
+          const newStationLevel = Math.min(MAX_STATION_LEVEL, (planet.stationLevel ?? 0) + 1);
           return {
             profile: {
               ...state.profile,
+              resources: {
+                ...state.profile.resources,
+                equipment: state.profile.resources.equipment + 1,
+              },
               planets: state.profile.planets.map((p) =>
                 p.id === planetId
-                  ? { ...p, botDefeated: true, colonyOwned: true }
+                  ? {
+                      ...p,
+                      botDefeated: true,
+                      colonyOwned: true,
+                      stationLevel: newStationLevel,
+                    }
                   : p,
               ),
               colonies: state.profile.colonies.some((c) => c.planetId === planetId)
@@ -239,6 +317,33 @@ export const useProfileStore = create<ProfileStore>()(
             },
           };
         }),
+
+      upgradeStation: (planetId) => {
+        const state = get();
+        const planet = state.profile.planets.find((p) => p.id === planetId);
+        if (!planet || !planet.unlocked) return { ok: false, reason: 'Планета не открыта' };
+        if (planet.stationLevel >= MAX_STATION_LEVEL) {
+          return { ok: false, reason: 'Станция максимального уровня' };
+        }
+        // Стоимость повышения = 3 материала за уровень
+        const cost = 3;
+        if (state.profile.resources.materials < cost) {
+          return { ok: false, reason: `Не хватает материалов (нужно ${cost})` };
+        }
+        set({
+          profile: {
+            ...state.profile,
+            resources: {
+              ...state.profile.resources,
+              materials: state.profile.resources.materials - cost,
+            },
+            planets: state.profile.planets.map((p) =>
+              p.id === planetId ? { ...p, stationLevel: p.stationLevel + 1 } : p,
+            ),
+          },
+        });
+        return { ok: true };
+      },
 
       addStarsToCards: (cardInstanceIds, stars) =>
         set((state) => {
@@ -254,15 +359,103 @@ export const useProfileStore = create<ProfileStore>()(
             },
           };
         }),
+
+      exchangeResource: (from, to, amount) => {
+        const state = get();
+        if (from === to) return { ok: false, reason: 'Нельзя обменять на то же' };
+        if (amount <= 0) return { ok: false, reason: 'Количество должно быть > 0' };
+        const r = state.profile.resources;
+        if (r[from] < amount) return { ok: false, reason: `Не хватает ${from}` };
+
+        // Курс: 1 единица from → MARKET_EXCHANGE_RATE единиц to
+        // Скидка: +5% за каждую станцию (сумма stationLevel всех планет)
+        const totalStations = state.profile.planets.reduce(
+          (sum, p) => sum + (p.stationLevel ?? 0),
+          0,
+        );
+        const discount = 1 + totalStations * MARKET_DISCOUNT_PER_STATION;
+        // При обмене ресурс→кредиты: 1 from = MARKET_EXCHANGE_RATE * discount кредитов
+        // При обмене кредиты→ресурс: 1 ресурс = (1 / MARKET_EXCHANGE_RATE) / discount кредитов
+        let received: number;
+        if (to === 'credits') {
+          received = Math.floor(amount * MARKET_EXCHANGE_RATE * discount);
+        } else if (from === 'credits') {
+          received = Math.floor((amount * MARKET_EXCHANGE_RATE) / discount);
+        } else {
+          // ресурс → ресурс: через кредиты
+          const mid = amount * MARKET_EXCHANGE_RATE * discount;
+          received = Math.floor(mid * MARKET_EXCHANGE_RATE / discount);
+        }
+        if (received <= 0) return { ok: false, reason: 'Слишком маленькая сумма' };
+
+        const next: Resources = { ...r };
+        next[from] = r[from] - amount;
+        next[to] = r[to] + received;
+        set({ profile: { ...state.profile, resources: next } });
+        return { ok: true };
+      },
+
+      openBooster: (boosterId) => {
+        const state = get();
+        const def = BOOSTER_DEFS.find((b) => b.id === boosterId);
+        if (!def) return { ok: false, reason: 'Бустер не найден' };
+        if (state.profile.resources.credits < def.price) {
+          return { ok: false, reason: `Не хватает кредитов (нужно ${def.price})` };
+        }
+
+        // Тянем карты по весам
+        const allCards = Object.values(CARD_DEFS);
+        const cards: string[] = [];
+        for (let i = 0; i < def.cardsCount; i++) {
+          const rarity = rollRarity(def.weights);
+          const pool = allCards.filter((c) => c.rarity === rarity);
+          const finalPool = pool.length > 0 ? pool : allCards;
+          const chosen = finalPool[Math.floor(Math.random() * finalPool.length)];
+          cards.push(chosen.id);
+        }
+
+        // Добавляем в коллекцию
+        const collection = [...state.profile.collection];
+        for (const defId of cards) {
+          const existing = collection.find((c) => c.defId === defId);
+          if (existing) {
+            existing.copies += 1;
+          } else {
+            collection.push({
+              instanceId: makeId('card'),
+              defId,
+              stars: 0,
+              copies: 1,
+            });
+          }
+        }
+
+        set({
+          profile: {
+            ...state.profile,
+            resources: {
+              ...state.profile.resources,
+              credits: state.profile.resources.credits - def.price,
+            },
+            collection,
+          },
+        });
+        return { ok: true, cards };
+      },
     }),
     {
       name: 'cosmic-colonies-profile-v1',
       storage: createJSONStorage(() => AsyncStorage),
-      version: 2,
+      version: 3,
       migrate: (persisted: any, _version: number) => {
         if (persisted?.profile) {
           persisted.profile.activeFlight = persisted.profile.activeFlight ?? null;
           persisted.profile.colonies = persisted.profile.colonies ?? [];
+          // Добавить stationLevel к планетам, если нет
+          persisted.profile.planets = (persisted.profile.planets ?? []).map((p: any) => ({
+            ...p,
+            stationLevel: p.stationLevel ?? (p.id === 'planet_home' ? 1 : 0),
+          }));
         }
         return persisted;
       },
@@ -272,5 +465,17 @@ export const useProfileStore = create<ProfileStore>()(
     },
   ),
 );
+
+/** Случайная редкость по весам */
+function rollRarity(weights: Record<Rarity, number>): Rarity {
+  const roll = Math.random();
+  let acc = 0;
+  const order: Rarity[] = ['common', 'rare', 'epic', 'legendary'];
+  for (const r of order) {
+    acc += weights[r] ?? 0;
+    if (roll <= acc) return r;
+  }
+  return 'common';
+}
 
 export const useResources = () => useProfileStore((s) => s.profile.resources);

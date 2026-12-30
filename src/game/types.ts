@@ -12,7 +12,7 @@ export type Resources = {
 /** Редкость карты */
 export type Rarity = 'common' | 'rare' | 'epic' | 'legendary';
 
-/** Тип карты — теперь только аватар */
+/** Тип карты */
 export type CardKind = 'avatar';
 
 /** Спел (активный приём аватара при атаке) */
@@ -25,7 +25,7 @@ export type SpellId =
   | 'shield_self'
   | 'snipe_back';
 
-/** Пассивный навык (аура) */
+/** Пассивный навык */
 export type SkillId =
   | 'none'
   | 'damage_aura'
@@ -34,30 +34,30 @@ export type SkillId =
   | 'veteran'
   | 'unyielding';
 
-/** Цель атаки — куда бить в приоритете */
+/** Цель атаки */
 export type TargetPriority =
-  | 'base'            // база в свой столбец
-  | 'strongest_avatar' // самый сильный аватар врага по атаке
-  | 'weakest_avatar'   // самый слабый аватар врага по hp
-  | 'random_avatar';   // случайный аватар врага
+  | 'base'
+  | 'strongest_avatar'
+  | 'weakest_avatar'
+  | 'random_avatar';
 
 /** Триггер при появлении на поле */
 export type SummonTrigger =
   | 'none'
-  | 'repair_base'           // +3 hp самой слабой ячейке базы
-  | 'summon_drone_if_alone' // если рядом (в строке) пусто — призвать дрона-разведчика
-  | 'shield_self'           // +1 щит себе
-  | 'shield_aura';          // +1 щит соседям по строке
+  | 'repair_base'
+  | 'summon_drone_if_alone'
+  | 'shield_self'
+  | 'shield_aura';
 
 /** Триггер при гибели */
 export type DeathTrigger =
   | 'none'
-  | 'return_to_deck'         // вернуться в колоду (в drawPile)
-  | 'draw_random'            // взять случайную карту из drawPile в руку
-  | 'shuffle_from_discard'   // вернуть случайную карту из сброса (упрощённо — из drawPile) в колоду
-  | 'heal_ally';             // вылечить случайного союзника на 2 hp
+  | 'return_to_deck'
+  | 'draw_random'
+  | 'shuffle_from_discard'
+  | 'heal_ally';
 
-/** Триггер при перемещении (некоторые карты двигают других) */
+/** Триггер при перемещении */
 export type MoveTrigger =
   | 'none'
   | 'heal_self'
@@ -70,7 +70,7 @@ export type CardDef = {
   name: string;
   kind: CardKind;
   rarity: Rarity;
-  cost: number;      // цена в кредитах в магазине (для покупки)
+  cost: number;
   attack: number;
   health: number;
   spell: SpellId;
@@ -119,6 +119,8 @@ export type Planet = {
   colonyOwned: boolean;
   colonyIncomePerHour: number;
   botDifficulty: 'easy' | 'normal' | 'hard';
+  /** Уровень станции: 0 — нет, 1..3 — станция открыта */
+  stationLevel: number;
 };
 
 /** Полёт на планету */
@@ -160,13 +162,12 @@ export type BattleCell = {
   currentAtk: number;
   shields?: number;
   attackCount?: number;
-  justMoved?: boolean; // флаг для onMove-триггера в этом ходу
 };
 
 /** Поле 5×5 */
 export type BattleField = BattleCell[][];
 
-/** База: 5 ячеек по столбцам */
+/** База */
 export type BaseState = number[];
 
 /** Состояние боя */
@@ -183,7 +184,6 @@ export type BattleState = {
   drawPile: string[];
   enemyHand: string[];
   enemyDrawPile: string[];
-  /** Карты, ушедшие в сброс (для возврата через триггеры) */
   playerDiscard: string[];
   enemyDiscard: string[];
   winner?: 'player' | 'enemy';
@@ -195,6 +195,20 @@ export type BattleState = {
   };
 };
 
+/** Редкость бустера */
+export type BoosterRarity = 'common' | 'rare' | 'epic';
+
+/** Описание бустера */
+export type BoosterDef = {
+  id: BoosterRarity;
+  name: string;
+  description: string;
+  price: number;
+  cardsCount: number;
+  /** Шансы выпадения по редкостям (сумма = 1) */
+  weights: Record<Rarity, number>;
+};
+
 /** Константы боя */
 export const BASE_CELL_HP = 10;
 export const FIELD_SIZE = 5;
@@ -202,11 +216,21 @@ export const HAND_SIZE = 3;
 export const ROW_UNLOCK_THRESHOLD = 2;
 
 /** Константы колод */
-export const DECK_SIZE = 10;        // минимум для боя
-export const DECK_MAX_SIZE = 30;    // максимум карт в колоде
+export const DECK_SIZE = 10;
+export const DECK_MAX_SIZE = 30;
 export const MAX_DECK_COUNT = 5;
 
 /** Константы экономики */
 export const COLONY_MAX_HOURS = 24;
 export const FLIGHT_CANCEL_REFUND = 0.5;
 export const SIMULATE_BOT_WIN = true;
+
+/** Константы рынка */
+export const MARKET_EXCHANGE_RATE = 0.5;  // базовая «невыгодность»: 1 ресурс = 0.5 кредита при продаже
+export const MARKET_DISCOUNT_PER_STATION = 0.05;  // +5% к курсу за каждую открытую станцию
+export const MAX_STATION_LEVEL = 3;
+
+/** Константы флота */
+export const SHIP_UPGRADE_BASE_COST = 5;   // материалов на 0 → 1
+export const SHIP_UPGRADE_STEP = 3;         // +3 за каждый следующий уровень
+export const MAX_SHIP_LEVEL = 3;

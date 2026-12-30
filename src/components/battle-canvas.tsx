@@ -14,6 +14,8 @@ type Props = {
   onCellInfo?: (cell: BattleCell) => void;
   isCellTappable?: (row: number, col: number) => boolean;
   isCellHighlighted?: (row: number, col: number) => boolean;
+  /** Ячейки, в которые идёт атака от выбранного аватара (подсвечиваются красным кольцом) */
+  targetCells?: Array<{ row: number; col: number }>;
 };
 
 const RARITY_COLOR: Record<string, string> = {
@@ -30,9 +32,13 @@ export function BattleCanvas({
   onCellInfo,
   isCellTappable,
   isCellHighlighted,
+  targetCells,
 }: Props) {
   const theme = useTheme();
   const rowsOrder = side === 'enemy' ? [4, 3, 2, 1, 0] : [0, 1, 2, 3, 4];
+
+  const isTargetCell = (row: number, col: number) =>
+    targetCells?.some((t) => t.row === row && t.col === col) ?? false;
 
   return (
     <View style={styles.field}>
@@ -45,6 +51,7 @@ export function BattleCanvas({
                 const def = cell ? CARD_DEFS[cell.defId] : null;
                 const color = def ? RARITY_COLOR[def.rarity] ?? theme.accent : 'transparent';
                 const highlighted = isCellHighlighted?.(row, col) ?? false;
+                const isTarget = isTargetCell(row, col);
                 return (
                   <View
                     key={col}
@@ -56,17 +63,25 @@ export function BattleCanvas({
                           : highlighted
                             ? theme.accent + '22'
                             : theme.background,
-                        borderColor: cell
-                          ? color
-                          : highlighted
-                            ? theme.accent
-                            : theme.border,
-                        borderWidth: cell ? 2 : highlighted ? 2 : 1,
+                        borderColor: isTarget
+                          ? theme.danger
+                          : cell
+                            ? color
+                            : highlighted
+                              ? theme.accent
+                              : theme.border,
+                        borderWidth: isTarget ? 3 : cell ? 2 : highlighted ? 2 : 1,
                         borderStyle: highlighted && !cell ? 'dashed' : 'solid',
                       },
                     ]}
                   >
                     {cell && <AvatarShape color={color} atk={cell.currentAtk} hp={cell.currentHp} />}
+                    {isTarget && (
+                      <View
+                        pointerEvents="none"
+                        style={[styles.targetMarker, { backgroundColor: theme.danger }]}
+                      />
+                    )}
                   </View>
                 );
               })}
@@ -74,7 +89,6 @@ export function BattleCanvas({
           ))}
         </View>
 
-        {/* Слой тапов: сначала каст (пустые ячейки), потом инфо (занятые) */}
         <View style={styles.touchGrid} pointerEvents="box-none">
           {rowsOrder.map((row) => (
             <View key={row} style={styles.gridRow} pointerEvents="box-none">
@@ -188,6 +202,15 @@ const styles = StyleSheet.create({
     padding: 2,
     minWidth: 0,
     minHeight: 0,
+    position: 'relative',
+  },
+  targetMarker: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
   },
   avatar: {
     flex: 1,

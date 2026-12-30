@@ -17,6 +17,7 @@ import {
   getAvailableRows,
   initBattle,
   makeCell,
+  pickTarget,
   processSummonTrigger,
   refillHand,
   resolveAttacks,
@@ -26,6 +27,7 @@ import {
   type BattleCell,
   type BattleState,
   type BaseState,
+  type CardDef,
 } from '@/game/types';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -58,9 +60,7 @@ export default function BattleScreen() {
     atk: number;
     hp: number;
   } | null>(null);
-
   const [castFx, setCastFx] = useState<{ defId: string; id: number } | null>(null);
-
   const [damagePopup, setDamagePopup] = useState<{
     side: 'player' | 'enemy';
     col: number;
@@ -69,6 +69,15 @@ export default function BattleScreen() {
   } | null>(null);
   const popupOpacity = useRef(new Animated.Value(0)).current;
   const popupScale = useRef(new Animated.Value(0.5)).current;
+
+  // Цель атаки выбранного аватара (для подсветки)
+  const [targetCells, setTargetCells] = useState<Array<{ row: number; col: number }>>([]);
+  const [inspectedCell, setInspectedCell] = useState<{ row: number; col: number } | null>(null);
+  const [previewTarget, setPreviewTarget] = useState<{
+    side: 'base' | 'avatar';
+    col?: number;
+    row?: number;
+  } | null>(null);
 
   const goLobby = useCallback(() => {
     router.replace('/(tabs)/map');
@@ -123,9 +132,7 @@ export default function BattleScreen() {
         duration: 500,
         delay: 400,
         useNativeDriver: useNative,
-      }).start(() => {
-        setDamagePopup(null);
-      });
+      }).start(() => setDamagePopup(null));
     }, 600);
     return () => clearTimeout(t);
   }, [damagePopup, popupOpacity, popupScale]);
@@ -206,9 +213,8 @@ export default function BattleScreen() {
     const winner = checkWinner(atkFromEnemy.newTargetBase, atkFromPlayer.newTargetBase);
 
     const enemyCol = atkFromPlayer.baseDamageByCol.findIndex((v) => v > 0);
-    if (enemyCol >= 0) {
-      showDamagePopup('enemy', enemyCol, atkFromPlayer.baseDamageByCol[enemyCol]);
-    } else {
+    if (enemyCol >= 0) showDamagePopup('enemy', enemyCol, atkFromPlayer.baseDamageByCol[enemyCol]);
+    else {
       const playerCol = atkFromEnemy.baseDamageByCol.findIndex((v) => v > 0);
       if (playerCol >= 0) {
         showDamagePopup('player', playerCol, atkFromEnemy.baseDamageByCol[playerCol]);
@@ -218,7 +224,6 @@ export default function BattleScreen() {
     let finalPlayerHand = battle.playerHand;
     let finalPlayerDrawPile = battle.drawPile;
     let finalPlayerDiscard = battle.playerDiscard;
-
     if (!winner) {
       const handToDiscard = [...battle.playerHand];
       const discardForRefill = [...battle.playerDiscard, ...handToDiscard];
@@ -231,7 +236,6 @@ export default function BattleScreen() {
     let finalEnemyHand = newEnemyHand;
     let finalEnemyDrawPile = battle.enemyDrawPile;
     let finalEnemyDiscard = battle.enemyDiscard;
-
     if (!winner) {
       const enemyHandToDiscard = [...newEnemyHand];
       const enemyDiscardForRefill = [...battle.enemyDiscard, ...enemyHandToDiscard];
@@ -321,11 +325,45 @@ export default function BattleScreen() {
     setInspected({ defId: cell.defId, atk: cell.currentAtk, hp: cell.currentHp });
   }
 
+  /** Тап по своему аватару — показать, куда он будет бить */
+  function handleOwnAvatarPress(row: number, col: number) {
+    if (!battle) return;
+    const cell = battle.playerField[row][col];
+    if (!cell) return;
+    setInspectedCell({ row, col });
+    const target = pickTarget(
+      battle.playerField,
+      row,
+      col,
+      battle.enemyBase,
+      battle.enemyField,
+    );
+    if (!target) {
+      setTargetCells([]);
+      setPreviewTarget(null);
+      setMessage('Цели нет');
+      return;
+    }
+    if (target.type === 'base') {
+      // Подсветить ячейку базы врага в этом столбце (визуально сложно — подсветим сам столбец полем)
+      setTargetCells([{ row: 0, col: target.col }]);
+      setPreviewTarget({ side: 'base', col: target.col });
+      setMessage(`Цель: база врага (столбец ${target.col + 1})`);
+    } else {
+      setTargetCells([{ row: target.row, col: target.col }]);
+      setPreviewTarget({ side: 'avatar', row: target.row, col: target.col });
+      setMessage(`Цель: аватар (${target.row + 1},${target.col + 1})`);
+    }
+  }
+
   function endTurn() {
     if (!battle || battle.phase !== 'player_turn') return;
     setBattle({ ...battle, phase: 'enemy_turn' });
     setSelectedCard(null);
     setMessage(null);
+    setTargetCells([]);
+    setPreviewTarget(null);
+    setInspectedCell(null);
   }
 
   function finalize(winner: 'player' | 'enemy') {
@@ -422,6 +460,32 @@ export default function BattleScreen() {
   };
 
   const castDef = castFx ? CARD_DEFS[castFx.defId] : null;
+  const selectedDef: CardDef | null = selectedCard
+    ? CARD_DEFS[
+        profile.collection.find((c) => c.instanceId === selectedCard)?.defId ?? ''
+      ] ?? null
+    : null;
+
+  // Подсказка по триггерам выбранной карты
+  const triggerHints: string[] = [];
+  if (selectedDef) {
+    if (selectedDef.onSummon !== 'none') {
+      triggerHints.push(`При появлении: ${describeTrigger('summon', selectedDef.onSummon)}`);
+    }
+    if (selectedDef.onDeath !== 'none') {
+      triggerHints.push(`При гибели: ${describeTrigger('death', selectedDef.onDeath)}`);
+    }
+    if (selectedDef.spell !== 'none') {
+      triggerHints.push(`Спел: ${describeTrigger('spell', selectedDef.spell)}`);
+    }
+    if (selectedDef.skill !== 'none') {
+      triggerHints.push(`Навык: ${describeTrigger('skill', selectedDef.skill)}`);
+    }
+    triggerHints.push(`Цель атаки: ${describePriority(selectedDef.priority)}`);
+    if (selectedDef.alternative !== selectedDef.priority) {
+      triggerHints.push(`Иначе: ${describePriority(selectedDef.alternative)}`);
+    }
+  }
 
   return (
     <View style={[styles.root, { backgroundColor: theme.background }]}>
@@ -484,6 +548,7 @@ export default function BattleScreen() {
             field={battle.enemyField}
             side="enemy"
             onCellInfo={handleCellInfo}
+            targetCells={targetCells}
           />
         </View>
 
@@ -532,6 +597,27 @@ export default function BattleScreen() {
             {message}
           </ThemedText>
         ) : null}
+
+        {/* Подсказка по триггерам выбранной карты */}
+        {selectedDef && triggerHints.length > 0 && (
+          <View style={styles.hintBox}>
+            <ThemedText
+              key={`hint-title-${selectedDef.id}`}
+              type="smallBold"
+            >
+              {selectedDef.name}
+            </ThemedText>
+            {triggerHints.map((h, i) => (
+              <ThemedText
+                key={`hint-${selectedDef.id}-${i}`}
+                type="caption"
+                themeColor="textSecondary"
+              >
+                • {h}
+              </ThemedText>
+            ))}
+          </View>
+        )}
 
         <View style={styles.handRow}>
           {battle.playerHand.map((id, idx) => {
@@ -674,6 +760,52 @@ export default function BattleScreen() {
       )}
     </View>
   );
+}
+
+function describeTrigger(
+  type: 'summon' | 'death' | 'spell' | 'skill',
+  value: string,
+): string {
+  const map: Record<string, string> = {
+    // summon
+    repair_base: '+3 hp слабейшей ячейке базы',
+    summon_drone_if_alone: 'если рядом пусто — призвать дрона',
+    shield_self: '+1 щит себе',
+    shield_aura: '+1 щит соседям по строке',
+    // death
+    return_to_deck: 'вернуться в колоду',
+    draw_random: 'взять случайную карту',
+    shuffle_from_discard: 'вернуть карту из сброса в колоду',
+    heal_ally: 'вылечить союзника на 2',
+    // spell
+    double_strike: 'каждая вторая атака — двойной удар',
+    pierce: 'игнорирует 1 защиты',
+    aoe_side: 'задевает соседние столбцы',
+    heal_self: 'лечится на 1 при атаке',
+    snipe_back: 'бьёт в центральный столбец',
+    // skill
+    damage_aura: '+1 атаки соседям по строке',
+    shield_aura_skill: '+1 щит соседям по строке',
+    scavenger: '+1 кредит при победе',
+    veteran: 'быстрее получает звёзды',
+    unyielding: 'не умирает с первого удара',
+  };
+  return map[value] ?? value;
+}
+
+function describePriority(p: string): string {
+  switch (p) {
+    case 'base':
+      return 'база противника';
+    case 'strongest_avatar':
+      return 'сильнейший аватар врага';
+    case 'weakest_avatar':
+      return 'слабейший аватар врага';
+    case 'random_avatar':
+      return 'случайный аватар врага';
+    default:
+      return p;
+  }
 }
 
 function BaseBar({ base }: { base: BaseState }) {
@@ -877,5 +1009,11 @@ const styles = StyleSheet.create({
     gap: 6,
     transform: [{ scale: 1.4 }],
     opacity: 0.92,
+  },
+  hintBox: {
+    backgroundColor: '#00000022',
+    borderRadius: 8,
+    padding: 6,
+    gap: 2,
   },
 });

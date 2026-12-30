@@ -1,5 +1,6 @@
 // src/game/starter-data.ts
 import type {
+  BoosterDef,
   CardDef,
   CardInstance,
   Deck,
@@ -10,7 +11,7 @@ import type {
 
 /** Каталог всех карт в игре */
 export const CARD_DEFS: Record<string, CardDef> = {
-  // ── Базовые (стартовая коллекция) ──
+  // ── Базовые ──
   scout_drone: {
     id: 'scout_drone',
     name: 'Дрон-разведчик',
@@ -164,8 +165,6 @@ export const CARD_DEFS: Record<string, CardDef> = {
     onMove: 'none',
     description: 'Не умирает с первого удара — остаётся 1 hp.',
   },
-
-  // ── Новые карты (продаются в магазине) ──
   drone_swarm: {
     id: 'drone_swarm',
     name: 'Рой дронов',
@@ -389,12 +388,40 @@ export const CARD_DEFS: Record<string, CardDef> = {
   },
 };
 
+/** Бустеры */
+export const BOOSTER_DEFS: BoosterDef[] = [
+  {
+    id: 'common',
+    name: 'Обычный бустер',
+    description: '3 карты. Шанс на редкую — 20%, на эпик — 5%.',
+    price: 100,
+    cardsCount: 3,
+    weights: { common: 0.75, rare: 0.2, epic: 0.05, legendary: 0 },
+  },
+  {
+    id: 'rare',
+    name: 'Редкий бустер',
+    description: '4 карты. Шанс на редкую — 45%, на эпик — 15%.',
+    price: 250,
+    cardsCount: 4,
+    weights: { common: 0.4, rare: 0.45, epic: 0.15, legendary: 0 },
+  },
+  {
+    id: 'epic',
+    name: 'Эпический бустер',
+    description: '5 карт. Шанс на эпик — 30%, на легендарку — 5%.',
+    price: 600,
+    cardsCount: 5,
+    weights: { common: 0.15, rare: 0.5, epic: 0.3, legendary: 0.05 },
+  },
+];
+
 /** Генератор уникальных id */
 export function makeId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 }
 
-/** Стартовая коллекция — 13 карт (все аватары) */
+/** Стартовая коллекция — 13 карт */
 export function makeStarterCollection(): CardInstance[] {
   const seed: Array<{ defId: string; copies: number }> = [
     { defId: 'scout_drone', copies: 2 },
@@ -417,9 +444,8 @@ export function makeStarterCollection(): CardInstance[] {
   }));
 }
 
-/** Стартовая колода — все 13 карт */
+/** Стартовая колода — все 13 */
 export function makeStarterDeck(collection: CardInstance[]): Deck {
-  // Берём все карты по одной копии на instanceId (или несколько, если copies>1)
   const deckCardIds: string[] = [];
   for (const c of collection) {
     for (let i = 0; i < c.copies; i++) {
@@ -433,7 +459,6 @@ export function makeStarterDeck(collection: CardInstance[]): Deck {
   };
 }
 
-/** Стартовый корабль */
 export function makeStarterShip(): Ship {
   return {
     id: 'ship_scout',
@@ -445,7 +470,6 @@ export function makeStarterShip(): Ship {
   };
 }
 
-/** Стартовые планеты */
 export function makeStarterPlanets(): Planet[] {
   return [
     {
@@ -458,6 +482,7 @@ export function makeStarterPlanets(): Planet[] {
       colonyOwned: true,
       colonyIncomePerHour: 10,
       botDifficulty: 'easy',
+      stationLevel: 1,
     },
     {
       id: 'planet_kepler',
@@ -469,6 +494,7 @@ export function makeStarterPlanets(): Planet[] {
       colonyOwned: false,
       colonyIncomePerHour: 25,
       botDifficulty: 'normal',
+      stationLevel: 0,
     },
     {
       id: 'planet_tycho',
@@ -480,6 +506,7 @@ export function makeStarterPlanets(): Planet[] {
       colonyOwned: false,
       colonyIncomePerHour: 50,
       botDifficulty: 'hard',
+      stationLevel: 0,
     },
     {
       id: 'planet_vela',
@@ -491,11 +518,11 @@ export function makeStarterPlanets(): Planet[] {
       colonyOwned: false,
       colonyIncomePerHour: 100,
       botDifficulty: 'hard',
+      stationLevel: 0,
     },
   ];
 }
 
-/** Собираем стартовый профиль */
 export function makeStarterProfile(): PlayerProfile {
   const collection = makeStarterCollection();
   const deck = makeStarterDeck(collection);
@@ -516,7 +543,7 @@ export function makeStarterProfile(): PlayerProfile {
     activeShipId: 'ship_scout',
     planets: makeStarterPlanets(),
     currentPlanetId: 'planet_home',
-    version: '0.0.7',
+    version: '0.1.0',
     activeFlight: null,
     colonies: [],
   };
