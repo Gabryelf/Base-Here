@@ -17,15 +17,14 @@ type Props = {
   field: BattleField;
   side: Side;
   onCellPress?: (row: number, col: number) => void;
-  onCellInfo?: (cell: BattleCell) => void;
+  /** Тап по ячейке с аватаром. Получает cell + координаты. */
+  onCellInfo?: (cell: BattleCell, row: number, col: number) => void;
   onOwnAvatarPress?: (row: number, col: number) => void;
   isCellTappable?: (row: number, col: number) => boolean;
   isCellHighlighted?: (row: number, col: number) => boolean;
   targetCells?: Array<{ row: number; col: number }>;
   availableRows?: Set<number>;
-  /** Всплывающий урон, который нужно показать на этом поле (только для совпадающей стороны) */
   damagePopup?: DamagePopup | null;
-  /** Animated.Value для opacity попапа */
   popupOpacity?: Animated.Value;
 };
 
@@ -55,7 +54,6 @@ export function BattleCanvas({
   const isTargetCell = (row: number, col: number) =>
     targetCells?.some((t) => t.row === row && t.col === col) ?? false;
 
-  // Показывать ли попап на этом поле
   const popupForThisSide = damagePopup && damagePopup.side === side ? damagePopup : null;
 
   return (
@@ -121,7 +119,6 @@ export function BattleCanvas({
           ))}
         </View>
 
-        {/* Всплывающий урон над конкретной ячейкой (kind === 'avatar') */}
         {popupForThisSide && popupForThisSide.kind === 'avatar' && popupOpacity && (
           <Animated.View
             pointerEvents="none"
@@ -162,7 +159,7 @@ export function BattleCanvas({
                       } else if (ownAvatarAvailable && onOwnAvatarPress && cell) {
                         onOwnAvatarPress(row, col);
                       } else if (infoAvailable && onCellInfo && cell) {
-                        onCellInfo(cell);
+                        onCellInfo(cell, row, col);
                       }
                     }}
                     disabled={!interactive}

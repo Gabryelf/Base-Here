@@ -8,8 +8,10 @@ import type {
   HeroState,
   Planet,
   PlayerProfile,
+  Rarity,
   Ship,
 } from './types';
+import { DECK_MAX_SIZE, DECK_SIZE } from './types';
 
 export const CARD_DEFS: Record<string, CardDef> = {
   // ── Базовые ──
@@ -416,10 +418,6 @@ export const BOOSTER_DEFS: BoosterDef[] = [
   },
 ];
 
-/**
- * Герои. Открываются синергией — 5 разных карт одной редкости.
- * Пассивки пока заглушки (но работают в бою).
- */
 export const HERO_DEFS: HeroDef[] = [
   {
     id: 'hero_novice',
@@ -477,19 +475,81 @@ export function makeStarterCollection(): CardInstance[] {
   }));
 }
 
-/** Стартовая колода привязана к герою 'hero_novice' */
-export function makeStarterDeck(collection: CardInstance[]): Deck {
+/**
+ * Дефолтная колода для героя.
+ * Подбирает карты из коллекции по редкости героя.
+ * Если карт не хватает — берёт из общих (common) в первую очередь.
+ *
+ * Правила:
+ * - Целевая редкость = unlockRarity героя (hero_novice → common, hero_tactician → rare, ...).
+ * - Сначала набираем карты целевой редкости (сколько есть копий в коллекции).
+ * - Потом добираем до DECK_SIZE (10) картами других редкостей (common приоритет).
+ * - Максимум DECK_MAX_SIZE (30).
+ */
+export function makeDefaultDeckForHero(
+  heroId: string,
+  collection: CardInstance[],
+  heroUnlocked: boolean,
+): Deck {
+  const heroDef = HERO_DEFS.find((h) => h.id === heroId);
+  const name = `Колода ${heroDef?.name ?? heroId}`;
   const deckCardIds: string[] = [];
-  for (const c of collection) {
+
+  // Собираем все карты коллекции по редкости (с учётом copies)
+  type PoolCard = { instanceId: string; defId: string; rarity: Rarity; copies: number };
+  const pool: PoolCard[] = [];
+  for (const inst of collection) {
+    const def = CARD_DEFS[inst.defId];
+    if (!def) continue;
+    pool.push({
+      instanceId: inst.instanceId,
+      defId: inst.defId,
+      rarity: def.rarity,
+      copies: inst.copies,
+    });
+  }
+
+  const targetRarity = heroDef?.unlockRarity ?? 'common';
+
+  // 1. Сначала целевая редкость (по одной копии из каждого instanceId)
+  const targetCards = pool.filter((c) => c.rarity === targetRarity);
+  for (const c of targetCards) {
     for (let i = 0; i < c.copies; i++) {
+      if (deckCardIds.length >= DECK_MAX_SIZE) break;
       deckCardIds.push(c.instanceId);
     }
   }
+
+  // 2. Если меньше DECK_SIZE — добираем common
+  if (deckCardIds.length < DECK_SIZE) {
+    const commonCards = pool.filter((c) => c.rarity === 'common');
+    for (const c of commonCards) {
+      const alreadyInDeck = deckCardIds.filter((id) => id === c.instanceId).length;
+      for (let i = alreadyInDeck; i < c.copies; i++) {
+        if (deckCardIds.length >= DECK_SIZE) break;
+        deckCardIds.push(c.instanceId);
+      }
+      if (deckCardIds.length >= DECK_SIZE) break;
+    }
+  }
+
+  // 3. Если всё ещё меньше — любые оставшиеся
+  if (deckCardIds.length < DECK_SIZE) {
+    for (const c of pool) {
+      const alreadyInDeck = deckCardIds.filter((id) => id === c.instanceId).length;
+      for (let i = alreadyInDeck; i < c.copies; i++) {
+        if (deckCardIds.length >= DECK_SIZE) break;
+        deckCardIds.push(c.instanceId);
+      }
+      if (deckCardIds.length >= DECK_SIZE) break;
+    }
+  }
+
   return {
     id: makeId('deck'),
-    heroId: 'hero_novice',
-    name: 'Колода новобранца',
-    cardInstanceIds: deckCardIds.slice(0, 30),
+    heroId,
+    name,
+    cardInstanceIds: deckCardIds.slice(0, DECK_MAX_SIZE),
   };
 }
 
@@ -557,7 +617,6 @@ export function makeStarterPlanets(): Planet[] {
   ];
 }
 
-/** Стартовые герои: только 'hero_novice' открыт */
 export function makeStarterHeroes(): HeroState[] {
   return HERO_DEFS.map((h) => ({
     heroId: h.id,
@@ -567,7 +626,7 @@ export function makeStarterHeroes(): HeroState[] {
 
 export function makeStarterProfile(): PlayerProfile {
   const collection = makeStarterCollection();
-  const deck = makeStarterDeck(collection);
+  const deck = makeDefaultDeckForHero('hero_novice', collection, true);
   return {
     playerId: makeId('player'),
     displayName: 'Командор',
@@ -585,7 +644,7 @@ export function makeStarterProfile(): PlayerProfile {
     activeShipId: 'ship_scout',
     planets: makeStarterPlanets(),
     currentPlanetId: 'planet_home',
-    version: '0.1.6',
+    version: '0.1.7',
     activeFlight: null,
     colonies: [],
     heroes: makeStarterHeroes(),

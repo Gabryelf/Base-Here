@@ -6,8 +6,9 @@ import {
   BOOSTER_DEFS,
   CARD_DEFS,
   HERO_DEFS,
-  makeStarterProfile,
+  makeDefaultDeckForHero,
   makeId,
+  makeStarterProfile,
 } from './starter-data';
 import type {
   BoosterRarity,
@@ -26,7 +27,6 @@ import {
   HERO_UNLOCK_COUNT,
   MARKET_DISCOUNT_PER_STATION,
   MARKET_EXCHANGE_RATE,
-  MAX_DECK_COUNT,
   MAX_SHIP_LEVEL,
   MAX_STATION_LEVEL,
   SHIP_UPGRADE_BASE_COST,
@@ -46,8 +46,6 @@ type ProfileStore = {
   replaceProfile: (p: PlayerProfile) => void;
   resetProfile: () => void;
 
-  createDeck: (heroId: string, name?: string) => string | null;
-  deleteDeck: (deckId: string) => void;
   renameDeck: (deckId: string, name: string) => void;
   updateDeck: (deckId: string, cardInstanceIds: string[]) => void;
   setActiveHero: (heroId: string) => void;
@@ -74,7 +72,6 @@ type ProfileStore = {
 
   openBooster: (boosterId: BoosterRarity) => { ok: boolean; reason?: string; cards?: string[] };
 
-  /** Пересчитать синергию — открыть героев, у которых 5+ разных карт нужной редкости */
   checkHeroUnlock: () => string[];
 };
 
@@ -100,42 +97,6 @@ export const useProfileStore = create<ProfileStore>()(
 
       replaceProfile: (p) => set({ profile: p }),
       resetProfile: () => set({ profile: makeStarterProfile() }),
-
-      createDeck: (heroId, name) => {
-        const state = get();
-        // Проверить, что у героя нет колоды
-        const existing = state.profile.decks.find((d) => d.heroId === heroId);
-        if (existing) return null;
-        // Проверить, что герой открыт
-        const hero = state.profile.heroes.find((h) => h.heroId === heroId);
-        if (!hero?.unlocked) return null;
-        // Проверить лимит
-        if (state.profile.decks.length >= MAX_DECK_COUNT) return null;
-
-        const heroDef = HERO_DEFS.find((h) => h.id === heroId);
-        const id = makeId('deck');
-        const deck: Deck = {
-          id,
-          heroId,
-          name: name?.trim() || `Колода ${heroDef?.name ?? heroId}`,
-          cardInstanceIds: [],
-        };
-        set({
-          profile: {
-            ...state.profile,
-            decks: [...state.profile.decks, deck],
-          },
-        });
-        return id;
-      },
-
-      deleteDeck: (deckId) =>
-        set((state) => {
-          const decks = state.profile.decks.filter((d) => d.id !== deckId);
-          let activeDeckId = state.profile.activeDeckId;
-          if (activeDeckId === deckId) activeDeckId = decks[0]?.id ?? null;
-          return { profile: { ...state.profile, decks, activeDeckId } };
-        }),
 
       renameDeck: (deckId, name) =>
         set((state) => ({
@@ -163,7 +124,6 @@ export const useProfileStore = create<ProfileStore>()(
         set((state) => {
           const hero = state.profile.heroes.find((h) => h.heroId === heroId);
           if (!hero?.unlocked) return state;
-          // Найти колоду этого героя
           const deck = state.profile.decks.find((d) => d.heroId === heroId);
           return {
             profile: {
@@ -179,7 +139,6 @@ export const useProfileStore = create<ProfileStore>()(
           const deck = state.profile.decks.find((d) => d.id === deckId);
           if (!deck) return state;
           if (deck.cardInstanceIds.length < DECK_SIZE) return state;
-          // Активная колода должна соответствовать активному герою
           return {
             profile: {
               ...state.profile,
@@ -474,30 +433,32 @@ export const useProfileStore = create<ProfileStore>()(
           },
         });
 
-        // Проверить синергию — вдруг открылся герой
         get().checkHeroUnlock();
 
         return { ok: true, cards };
       },
 
+      /**
+       * Пересчитать синергию — открыть героев, у которых 5+ разных карт редкости.
+       * При открытии героя — автоматически создать дефолтную колоду.
+       */
       checkHeroUnlock: () => {
         const state = get();
         const unlocked: string[] = [];
+        const collection = state.profile.collection;
 
-        // Считаем уникальные defId по редкостям
         const byRarity: Record<Rarity, Set<string>> = {
           common: new Set(),
           rare: new Set(),
           epic: new Set(),
           legendary: new Set(),
         };
-        for (const inst of state.profile.collection) {
+        for (const inst of collection) {
           const def = CARD_DEFS[inst.defId];
           if (!def) continue;
           byRarity[def.rarity].add(inst.defId);
         }
 
-        // Какие герои должны быть открыты
         const newHeroes = state.profile.heroes.map((h) => {
           if (h.unlocked) return h;
           const heroDef = HERO_DEFS.find((d) => d.id === h.heroId);
@@ -511,8 +472,20 @@ export const useProfileStore = create<ProfileStore>()(
         });
 
         if (unlocked.length > 0) {
+          // Создать дефолтную колоду для каждого нового героя
+          const newDecks: Deck[] = [];
+          for (const heroId of unlocked) {
+            const already = state.profile.decks.find((d) => d.heroId === heroId);
+            if (already) continue;
+            const deck = makeDefaultDeckForHero(heroId, collection, true);
+            newDecks.push(deck);
+          }
           set({
-            profile: { ...state.profile, heroes: newHeroes },
+            profile: {
+              ...state.profile,
+              heroes: newHeroes,
+              decks: [...state.profile.decks, ...newDecks],
+            },
           });
         }
         return unlocked;
@@ -521,7 +494,7 @@ export const useProfileStore = create<ProfileStore>()(
     {
       name: 'cosmic-colonies-profile-v1',
       storage: createJSONStorage(() => AsyncStorage),
-      version: 4,
+      version: 5,
       migrate: (persisted: any, _version: number) => {
         if (persisted?.profile) {
           persisted.profile.activeFlight = persisted.profile.activeFlight ?? null;
@@ -530,7 +503,6 @@ export const useProfileStore = create<ProfileStore>()(
             ...p,
             stationLevel: p.stationLevel ?? (p.id === 'planet_home' ? 1 : 0),
           }));
-          // Миграция героев
           if (!persisted.profile.heroes) {
             persisted.profile.heroes = HERO_DEFS.map((h) => ({
               heroId: h.id,
@@ -540,11 +512,34 @@ export const useProfileStore = create<ProfileStore>()(
           if (!persisted.profile.activeHeroId) {
             persisted.profile.activeHeroId = 'hero_novice';
           }
-          // Миграция колод: добавить heroId
           persisted.profile.decks = (persisted.profile.decks ?? []).map((d: any) => ({
             ...d,
             heroId: d.heroId ?? 'hero_novice',
           }));
+          // Миграция 4 → 5: если у героя открыт, но нет колоды — создать дефолтную
+          const unlockedHeroes = (persisted.profile.heroes ?? [])
+            .filter((h: any) => h.unlocked)
+            .map((h: any) => h.heroId);
+          const decks = persisted.profile.decks ?? [];
+          const newDecks: Deck[] = [];
+          for (const heroId of unlockedHeroes) {
+            if (decks.some((d: any) => d.heroId === heroId)) continue;
+            const deck = makeDefaultDeckForHero(
+              heroId,
+              persisted.profile.collection ?? [],
+              true,
+            );
+            newDecks.push(deck);
+          }
+          if (newDecks.length > 0) {
+            persisted.profile.decks = [...decks, ...newDecks];
+            if (!persisted.profile.activeDeckId) {
+              const heroDeck = persisted.profile.decks.find(
+                (d: any) => d.heroId === persisted.profile.activeHeroId,
+              );
+              if (heroDeck) persisted.profile.activeDeckId = heroDeck.id;
+            }
+          }
         }
         return persisted;
       },
@@ -566,7 +561,6 @@ function rollRarity(weights: Record<Rarity, number>): Rarity {
   return 'common';
 }
 
-/** Получить пассивку героя по его id */
 export function getHeroPassive(heroId: string): HeroPassive {
   const def = HERO_DEFS.find((h) => h.id === heroId);
   return def?.passive ?? { type: 'none' };

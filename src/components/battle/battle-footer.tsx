@@ -47,30 +47,34 @@ export function BattleFooter({
         },
       ]}
     >
-      <BattleHand
-        hand={hand}
-        collection={collection}
-        selected={selected}
-        canCast={canCast}
-        onPress={onCardPress}
-      />
-      <View style={styles.footerRow}>
-        <View style={{ flex: 1 }}>
-          <ThemedText
-            key={`player-hp-${playerHp}`}
-            type="caption"
-            themeColor="textSecondary"
-          >
-            База игрока: {playerHp}/{playerMaxHp}
-          </ThemedText>
-          <BattleBaseBar base={base} />
-        </View>
-        <Button
-          key={`end-turn-${phase}`}
-          label={phase === 'player_turn' ? 'Закончить ход' : 'Ход врага…'}
-          onPress={onEndTurn}
-          disabled={phase !== 'player_turn'}
+      {/* Внутренний контейнер: ограничен 520px, центрирован, паддинги как у main */}
+      <View style={styles.footerInner}>
+        <BattleHand
+          hand={hand}
+          collection={collection}
+          selected={selected}
+          canCast={canCast}
+          onPress={onCardPress}
         />
+        <View style={styles.footerRow}>
+          <View style={{ flex: 1 }}>
+            <ThemedText
+              key={`player-hp-${playerHp}`}
+              type="caption"
+              themeColor="textSecondary"
+            >
+              База игрока: {playerHp}/{playerMaxHp}
+            </ThemedText>
+            {/* fill: true — растягивается на ширину footerInner (520 − 2×8 = 504), совпадает с сеткой поля */}
+            <BattleBaseBar base={base} fill />
+          </View>
+          <Button
+            key={`end-turn-${phase}`}
+            label={phase === 'player_turn' ? 'Закончить ход' : 'Ход врага…'}
+            onPress={onEndTurn}
+            disabled={phase !== 'player_turn'}
+          />
+        </View>
       </View>
     </View>
   );
@@ -78,9 +82,14 @@ export function BattleFooter({
 
 const styles = StyleSheet.create({
   footer: {
-    paddingHorizontal: Spacing.three,
     paddingTop: Spacing.two,
     borderTopWidth: 1,
+  },
+  footerInner: {
+    width: '100%',
+    maxWidth: 520,
+    alignSelf: 'center',
+    paddingHorizontal: Spacing.two,
     gap: Spacing.two,
   },
   footerRow: {

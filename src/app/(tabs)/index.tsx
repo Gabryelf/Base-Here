@@ -8,12 +8,11 @@ import { ThemedText } from '@/components/themed-text';
 import { CardTile } from '@/components/card-tile';
 import { useProfileStore } from '@/game/store';
 import { CARD_DEFS, HERO_DEFS } from '@/game/starter-data';
-import { HERO_UNLOCK_COUNT, MAX_STARS } from '@/game/types';
+import { HERO_UNLOCK_COUNT } from '@/game/types';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 const MAX_STARS_LOCAL = 5;
-
 type SubTab = 'collection' | 'hero';
 
 export default function CollectionScreen() {
@@ -24,35 +23,11 @@ export default function CollectionScreen() {
   const activeHeroId = useProfileStore((s) => s.profile.activeHeroId);
   const setActiveHero = useProfileStore((s) => s.setActiveHero);
   const decks = useProfileStore((s) => s.profile.decks);
-  const createDeck = useProfileStore((s) => s.createDeck);
 
   const [tab, setTab] = useState<SubTab>('collection');
   const [message, setMessage] = useState<string | null>(null);
 
   const total = collection.reduce((sum, c) => sum + c.copies, 0);
-
-  function upgrade(instanceId: string) {
-    const inst = collection.find((c) => c.instanceId === instanceId);
-    if (!inst) return;
-    if (inst.copies < 2) return;
-    if (resources.equipment < 1) return;
-    if (inst.stars >= MAX_STARS_LOCAL) return;
-    if (inst.stars === 0) return;
-    useProfileStore.setState((state) => ({
-      profile: {
-        ...state.profile,
-        resources: {
-          ...state.profile.resources,
-          equipment: state.profile.resources.equipment - 1,
-        },
-        collection: state.profile.collection.map((c) =>
-          c.instanceId === instanceId
-            ? { ...c, copies: c.copies - 1, stars: Math.min(MAX_STARS_LOCAL, c.stars + 1) }
-            : c,
-        ),
-      },
-    }));
-  }
 
   function handleHeroPress(heroId: string) {
     const hero = heroes.find((h) => h.heroId === heroId);
@@ -61,20 +36,6 @@ export default function CollectionScreen() {
       setMessage('Герой ещё не открыт. Собери 5 разных карт его редкости.');
       return;
     }
-    // Проверить, есть ли колода у героя
-    const deck = decks.find((d) => d.heroId === heroId);
-    if (!deck) {
-      // Создать колоду автоматически
-      const id = createDeck(heroId);
-      if (id) {
-        setActiveHero(heroId);
-        setMessage('Создана колода героя. Отредактируй её в разделе «Колоды».');
-      } else {
-        setMessage('Не удалось создать колоду.');
-      }
-      return;
-    }
-    // Уже есть колода — просто сделать активным
     setActiveHero(heroId);
     setMessage(`Активный герой: ${HERO_DEFS.find((h) => h.id === heroId)?.name ?? heroId}`);
   }
@@ -157,8 +118,9 @@ export default function CollectionScreen() {
         <>
           <Panel>
             <ThemedText key="hero-info" type="small" themeColor="textSecondary">
-              Герой — капитан, чья колода идёт в бой. Каждый герой может создать только
-              одну колоду. Открывается синергией: 5 разных карт одной редкости.
+              Герой — капитан, чья колода идёт в бой. У каждого героя своя колода
+              (создаётся автоматически при открытии). Открывается синергией: 5 разных
+              карт одной редкости.
             </ThemedText>
           </Panel>
           {HERO_DEFS.map((def) => {
@@ -166,9 +128,7 @@ export default function CollectionScreen() {
             const unlocked = state?.unlocked ?? false;
             const isActive = activeHeroId === def.id;
             const deck = decks.find((d) => d.heroId === def.id);
-            const deckReady = deck ? deck.cardInstanceIds.length >= 10 : false;
 
-            // Сколько уникальных карт нужной редкости у игрока
             const rarityCards = new Set(
               collection
                 .map((c) => CARD_DEFS[c.defId])
@@ -246,10 +206,19 @@ export default function CollectionScreen() {
                         {deck.cardInstanceIds.length < 10 ? '(не готова)' : '(готова)'}
                       </ThemedText>
                     )}
+                    {!deck && (
+                      <ThemedText
+                        key={`hero-no-deck-${def.id}`}
+                        type="caption"
+                        themeColor="textSecondary"
+                      >
+                        Колода ещё не создана — она появится при следующем обновлении.
+                      </ThemedText>
+                    )}
                     {!isActive && (
                       <Button
-                        key={`hero-activate-${def.id}-${deck ? 'has' : 'no'}`}
-                        label={deck ? 'Сделать активным' : 'Создать колоду'}
+                        key={`hero-activate-${def.id}`}
+                        label="Сделать активным"
                         variant="secondary"
                         onPress={() => handleHeroPress(def.id)}
                       />

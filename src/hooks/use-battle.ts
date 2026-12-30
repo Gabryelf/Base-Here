@@ -385,8 +385,20 @@ export function useBattle() {
     setTargetCells([]);
   }
 
-  function handleCellInfo(cell: BattleCell) {
+  /**
+   * Тап по вражескому аватару.
+   * Показывает 3D-превью и список тех, кто по нему бьёт в этом ходу.
+   */
+  function handleCellInfo(cell: BattleCell, row: number, col: number) {
     setInspected({ defId: cell.defId, atk: cell.currentAtk, hp: cell.currentHp });
+    if (battle) {
+      const names = whoTargetsEnemyCell(row, col);
+      if (names.length > 0) {
+        setMessage(`Бьют по (${row + 1},${col + 1}): ${names.join(', ')}`);
+      } else {
+        setMessage(`По (${row + 1},${col + 1}) никто не бьёт`);
+      }
+    }
   }
 
   function handleOwnAvatarPress(row: number, col: number) {
@@ -414,6 +426,9 @@ export function useBattle() {
     }
   }
 
+  /**
+   * Кто из моих аватаров бьёт по вражеской ячейке (row, col) в этом ходу.
+   */
   function whoTargetsEnemyCell(row: number, col: number): string[] {
     if (!battle) return [];
     const names: string[] = [];
