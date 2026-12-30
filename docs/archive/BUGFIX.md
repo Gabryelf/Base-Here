@@ -127,7 +127,7 @@
 - **Лог боя без фильтров** → в `BattleLogSheet` добавлены кнопки «Все / Мои / Врага». Фильтр по `entry.side`.
 - **Подсказка при тапе на вражескую ячейку — кто по ней бьёт** → функция `whoTargetsEnemyCell(row, col)` в `useBattle`. Пока не подключена к UI — в v0.1.6.
 
-## v0.1.6 (эта версия)
+## v0.1.6
 
 - **Коллекция — плоский список, не удобно** → сетка карточек 4×3 (`CardTile`), каждая — иконка (PNG из `assets/cards/` или fallback-кружок с буквой), имя, ⚔/♥, звёзды.
 - **Нет героев, все колоды безымянные** → добавлены `HeroDef` и `HeroState` в профиле. `Deck.heroId` — привязка колоды к герою. Один герой — одна колода. Создание колоды через `createDeck(heroId)` проверяет, что у героя ещё нет колоды и он открыт.
@@ -136,3 +136,10 @@
 - **`PlanetDetails` внутри `map.tsx` — файл раздут** → вынесен в `src/components/map/planet-details.tsx`. `map.tsx` теперь только список + модалка.
 - **`shop.tsx` — 400+ строк** → разбит на `MarketTab` и `BoostersTab` в `src/components/shop/`. `shop.tsx` — только переключение вкладок.
 - **`whoTargetsEnemyCell` не подключён** → функция осталась в `useBattle`, готова к подключению в v0.1.7.
+
+## v0.1.7
+
+- **Две колоды, нельзя удалить** → `createDeck` и `deleteDeck` удалены из store. Колода создаётся автоматически при открытии героя (`checkHeroUnlock` → `makeDefaultDeckForHero`). Кнопки «+ Новая колода» и «Удалить колоду» убраны из `decks.tsx`.
+- **Дефолтная колода для героя** → `makeDefaultDeckForHero(heroId, collection, heroUnlocked)` — набирает карты по редкости героя (`unlockRarity`), добирает `common` до `DECK_SIZE` (10), максимум `DECK_MAX_SIZE` (30). При миграции 4→5 — для всех открытых героев без колоды создаётся дефолтная.
+- **Футер боя: база не совпадает с ячейками поля** → `BattleFooter` получил внутренний контейнер `footerInner` (`maxWidth: 520, alignSelf: 'center', paddingHorizontal: Spacing.two`) — как `main`. `BattleBaseBar` — пропс `fill: true` (без `maxWidth`, растягивается на ширину `footerInner`). Ячейки базы = 504/5 с `gap: 3` — совпадают с сеткой поля.
+- **`whoTargetsEnemyCell` не подключён** → `handleCellInfo(cell, row, col)` при тапе на вражескую ячейку вызывает `whoTargetsEnemyCell(row, col)` и показывает в `message`: «Бьют по (r,c): Имя (⚔N), ...» или «никто не бьёт». `BattleCanvas` теперь передаёт `(cell, row, col)` в `onCellInfo`.
