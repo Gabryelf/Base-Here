@@ -17,6 +17,7 @@ import {
   processSummonTrigger,
   refillHand,
   resolveAttacks,
+  shuffle,
 } from '@/game/battle-engine';
 import {
   HAND_SIZE,
@@ -227,16 +228,14 @@ export function useBattle() {
       }
     }
 
+    // В конце хода: рука (3 карты) → в сброс, раздаём 3 новые
     let finalPlayerHand = battle.playerHand;
     let finalPlayerDrawPile = battle.drawPile;
     let finalPlayerDiscard = battle.playerDiscard;
     if (!winner) {
-      const refill = refillHand(
-        battle.playerHand,
-        battle.drawPile,
-        battle.playerDiscard,
-        HAND_SIZE,
-      );
+      const handToDiscard = [...battle.playerHand];
+      const discardAfter = [...battle.playerDiscard, ...handToDiscard];
+      const refill = refillHand([], battle.drawPile, discardAfter, HAND_SIZE);
       finalPlayerHand = refill.hand;
       finalPlayerDrawPile = refill.drawPile;
       finalPlayerDiscard = refill.discard;
@@ -246,12 +245,9 @@ export function useBattle() {
     let finalEnemyDrawPile = battle.enemyDrawPile;
     let finalEnemyDiscard = battle.enemyDiscard;
     if (!winner) {
-      const refill = refillHand(
-        newEnemyHand,
-        battle.enemyDrawPile,
-        battle.enemyDiscard,
-        HAND_SIZE,
-      );
+      const handToDiscard = [...newEnemyHand];
+      const discardAfter = [...battle.enemyDiscard, ...handToDiscard];
+      const refill = refillHand([], battle.enemyDrawPile, discardAfter, HAND_SIZE);
       finalEnemyHand = refill.hand;
       finalEnemyDrawPile = refill.drawPile;
       finalEnemyDiscard = refill.discard;
@@ -290,6 +286,11 @@ export function useBattle() {
     if (winner) finalize(winner);
   }
 
+  /**
+   * Выбор карты. Тап по карте в руке — выбор (подсветка).
+   * Тап по другой — переключение. Тап по той же — снять выбор.
+   * Рука НЕ меняется — все 3 карты остаются в руке до каста.
+   */
   function handleCardPress(cardInstanceId: string) {
     if (!battle || battle.phase !== 'player_turn') return;
     setSelectedCard(selectedCard === cardInstanceId ? null : cardInstanceId);
@@ -297,6 +298,12 @@ export function useBattle() {
     setTargetCells([]);
   }
 
+  /**
+   * Каст карты в ячейку.
+   * Выбранная карта уходит в сброс.
+   * Невыбранные (остальные в руке) возвращаются в колоду (перемешиваются).
+   * Рука становится пустой — в конце хода раздадутся 3 новые.
+   */
   function handleCellPress(row: number, col: number) {
     if (!battle || battle.phase !== 'player_turn') return;
     if (!selectedCard) {
@@ -319,8 +326,13 @@ export function useBattle() {
     const newField = battle.playerField.map((r) => [...r]);
     newField[row][col] = cell;
     const newBase = [...battle.playerBase];
-    const newHand = battle.playerHand.filter((id) => id !== selectedCard);
-    const newDrawPile = [...battle.drawPile];
+
+    // Невыбранные карты возвращаются в колоду
+    const unselected = battle.playerHand.filter((id) => id !== selectedCard);
+    const newDrawPile = shuffle([...battle.drawPile, ...unselected]);
+
+    // В руке остаётся только то, что не вернули. После каста выбранной — рука пуста.
+    const newHand: string[] = [];
 
     const summon = processSummonTrigger(
       def,
@@ -399,6 +411,8 @@ export function useBattle() {
 
   function endTurn() {
     if (!battle || battle.phase !== 'player_turn') return;
+    // Если карта выбрана, но не поставлена — сбрасываем выбор, карта остаётся в руке.
+    // В runEnemyTurn рука уйдёт в сброс целиком, раздадутся 3 новые.
     setBattle({ ...battle, phase: 'enemy_turn' });
     setSelectedCard(null);
     setMessage(null);

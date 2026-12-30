@@ -1,6 +1,5 @@
 // src/components/battle/battle-hint-overlay.tsx
-import { StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import type { CardDef } from '@/game/types';
 import { Spacing } from '@/constants/theme';
@@ -10,9 +9,13 @@ type Props = {
   def: CardDef | null;
 };
 
+/**
+ * Подсказка по выбранной карте.
+ * Рендерится в отдельном слое — НЕ перекрывает поле.
+ * Прижата к низу, ограничена по высоте (maxHeight: 160), контент скроллится.
+ */
 export function BattleHintOverlay({ def }: Props) {
   const theme = useTheme();
-  const insets = useSafeAreaInsets();
   if (!def) return null;
 
   const hints: string[] = [];
@@ -26,31 +29,35 @@ export function BattleHintOverlay({ def }: Props) {
   }
 
   return (
-    <View
-      pointerEvents="none"
-      style={[styles.hintOverlay, { bottom: insets.bottom + 150 }]}
-    >
+    <View pointerEvents="none" style={styles.hintOverlay}>
       <View
         style={[
           styles.hintBox,
           {
-            backgroundColor: theme.background,
+            backgroundColor: theme.background + 'F2',
             borderColor: theme.border,
           },
         ]}
       >
-        <ThemedText key={`hint-title-${def.id}`} type="smallBold">
+        <ThemedText key={`hint-title-${def.id}`} type="smallBold" numberOfLines={1}>
           {def.name}
         </ThemedText>
-        {hints.map((h, i) => (
-          <ThemedText
-            key={`hint-${def.id}-${i}`}
-            type="caption"
-            themeColor="textSecondary"
-          >
-            • {h}
-          </ThemedText>
-        ))}
+        <ScrollView
+          style={{ maxHeight: 110 }}
+          contentContainerStyle={{ gap: 2 }}
+          nestedScrollEnabled
+          showsVerticalScrollIndicator={false}
+        >
+          {hints.map((h, i) => (
+            <ThemedText
+              key={`hint-${def.id}-${i}`}
+              type="caption"
+              themeColor="textSecondary"
+            >
+              • {h}
+            </ThemedText>
+          ))}
+        </ScrollView>
       </View>
     </View>
   );
@@ -108,10 +115,13 @@ function summarizePriority(v: string): string {
 const styles = StyleSheet.create({
   hintOverlay: {
     position: 'absolute',
-    left: Spacing.three,
-    right: Spacing.three,
+    left: 0,
+    right: 0,
+    bottom: 0,
     alignItems: 'center',
     zIndex: 800,
+    paddingHorizontal: Spacing.three,
+    paddingBottom: Spacing.one,
   },
   hintBox: {
     borderRadius: 12,
@@ -120,5 +130,7 @@ const styles = StyleSheet.create({
     gap: 2,
     maxWidth: 420,
     width: '100%',
+    maxHeight: 160,
+    overflow: 'hidden',
   },
 });
