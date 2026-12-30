@@ -7,16 +7,19 @@ import { Button } from '@/components/ui/button';
 import { Panel } from '@/components/ui/panel';
 import { ThemedText } from '@/components/themed-text';
 import { BattleCanvas } from '@/components/battle-canvas';
+import { BattleLogSheet } from '@/components/battle-log-sheet';
 import { AvatarDetailSheet } from '@/components/avatar-detail-sheet';
 import { useProfileStore } from '@/game/store';
 import { CARD_DEFS } from '@/game/starter-data';
 import {
+  appendLog,
   botChooseAction,
   canPlaceAt,
   checkWinner,
   getAvailableRows,
   initBattle,
   makeCell,
+  makeLogEntry,
   pickTarget,
   processSummonTrigger,
   refillHand,
@@ -25,6 +28,7 @@ import {
 import {
   HAND_SIZE,
   type BattleCell,
+  type BattleLogEntry,
   type BattleState,
   type BaseState,
   type CardDef,
@@ -53,6 +57,7 @@ export default function BattleScreen() {
   const [selectedCard, setSelectedCard] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [showResult, setShowResult] = useState(false);
+  const [showLog, setShowLog] = useState(false);
   const [inspected, setInspected] = useState<{
     defId: string;
     atk: number;
@@ -67,8 +72,6 @@ export default function BattleScreen() {
   } | null>(null);
   const popupOpacity = useRef(new Animated.Value(0)).current;
   const popupScale = useRef(new Animated.Value(0.5)).current;
-
-  const [targetCells, setTargetCells] = useState<Array<{ row: number; col: number }>>([]);
 
   const goLobby = useCallback(() => {
     router.replace('/(tabs)/map');
@@ -142,6 +145,9 @@ export default function BattleScreen() {
   function runEnemyTurn() {
     if (!battle) return;
 
+    const logBatch: BattleLogEntry[] = [];
+    const currentTurn = battle.turn;
+
     const action = botChooseAction(
       battle.enemyHand,
       battle.enemyField,
@@ -158,10 +164,19 @@ export default function BattleScreen() {
       if (inst) {
         const cell = makeCell(inst.defId, inst.instanceId);
         if (cell) {
+          const def = CARD_DEFS[inst.defId];
           newEnemyField[action.row][action.col] = cell;
           newEnemyHand = newEnemyHand.filter((id) => id !== action.cardInstanceId);
 
-          const def = CARD_DEFS[inst.defId];
+          logBatch.push(
+            makeLogEntry({
+              turn: currentTurn,
+              type: 'cast',
+              side: 'enemy',
+              text: `Бот ставит ${def?.name ?? '?'} в (${action.row + 1}, ${action.col + 1})`,
+            }),
+          );
+
           if (def) {
             const summon = processSummonTrigger(
               def,
@@ -176,6 +191,17 @@ export default function BattleScreen() {
             newEnemyField = summon.newField;
             newEnemyBase = summon.newBase;
             newEnemyHand = summon.newHand;
+
+            if (def.onSummon !== 'none') {
+              logBatch.push(
+                makeLogEntry({
+                  turn: currentTurn,
+                  type: 'trigger',
+                  side: 'enemy',
+                  text: `${def.name} (при появлении): ${describeSummon(def.onSummon)}`,
+                }),
+              );
+            }
           }
         }
       }
@@ -189,6 +215,8 @@ export default function BattleScreen() {
       targetDrawPile: battle.enemyDrawPile,
       targetDiscard: battle.enemyDiscard,
       targetCollection: profile.collection,
+      attackerSide: 'player',
+      turn: currentTurn,
     });
 
     const atkFromEnemy = resolveAttacks({
@@ -199,7 +227,12 @@ export default function BattleScreen() {
       targetDrawPile: battle.drawPile,
       targetDiscard: battle.playerDiscard,
       targetCollection: profile.collection,
+      attackerSide: 'enemy',
+      turn: currentTurn,
     });
+
+    logBatch.push(...atkFromPlayer.newLogEntries);
+    logBatch.push(...atkFromEnemy.newLogEntries);
 
     const winner = checkWinner(atkFromEnemy.newTargetBase, atkFromPlayer.newTargetBase);
 
@@ -212,12 +245,9 @@ export default function BattleScreen() {
       }
     }
 
-    // СЕМАНТИКА РУКИ: не сбрасываем текущую руку, а дотягиваем до HAND_SIZE.
-    // Неиспользованные карты остаются в руке.
     let finalPlayerHand = battle.playerHand;
     let finalPlayerDrawPile = battle.drawPile;
     let finalPlayerDiscard = battle.playerDiscard;
-
     if (!winner) {
       const refill = refillHand(
         battle.playerHand,
@@ -230,11 +260,9 @@ export default function BattleScreen() {
       finalPlayerDiscard = refill.discard;
     }
 
-    // То же для бота — его рука сохраняется, дотягиваем до HAND_SIZE
     let finalEnemyHand = newEnemyHand;
     let finalEnemyDrawPile = battle.enemyDrawPile;
     let finalEnemyDiscard = battle.enemyDiscard;
-
     if (!winner) {
       const refill = refillHand(
         newEnemyHand,
@@ -245,6 +273,19 @@ export default function BattleScreen() {
       finalEnemyHand = refill.hand;
       finalEnemyDrawPile = refill.drawPile;
       finalEnemyDiscard = refill.discard;
+    }
+
+    // Если бой продолжается — добавляем запись о начале нового хода
+    const nextTurn = winner ? battle.turn : battle.turn + 1;
+    if (!winner) {
+      logBatch.push(
+        makeLogEntry({
+          turn: nextTurn,
+          type: 'turn_start',
+          side: 'player',
+          text: `Ход ${nextTurn}`,
+        }),
+      );
     }
 
     setBattle({
@@ -259,9 +300,10 @@ export default function BattleScreen() {
       playerHand: finalPlayerHand,
       drawPile: finalPlayerDrawPile,
       playerDiscard: finalPlayerDiscard,
-      turn: winner ? battle.turn : battle.turn + 1,
+      turn: nextTurn,
       phase: winner ? 'finished' : 'player_turn',
       winner,
+      log: appendLog(battle.log, logBatch),
     });
 
     if (winner) finalize(winner);
@@ -269,7 +311,6 @@ export default function BattleScreen() {
 
   function handleCardPress(cardInstanceId: string) {
     if (!battle || battle.phase !== 'player_turn') return;
-    // Тап по другой карте переключает выбор, тап по той же — снимает выбор
     setSelectedCard(selectedCard === cardInstanceId ? null : cardInstanceId);
     setMessage(null);
   }
@@ -312,6 +353,25 @@ export default function BattleScreen() {
 
     setCastFx({ defId: def.id, id: Date.now() });
 
+    const logBatch: BattleLogEntry[] = [
+      makeLogEntry({
+        turn: battle.turn,
+        type: 'cast',
+        side: 'player',
+        text: `Игрок ставит ${def.name} в (${row + 1}, ${col + 1})`,
+      }),
+    ];
+    if (def.onSummon !== 'none') {
+      logBatch.push(
+        makeLogEntry({
+          turn: battle.turn,
+          type: 'trigger',
+          side: 'player',
+          text: `${def.name} (при появлении): ${describeSummon(def.onSummon)}`,
+        }),
+      );
+    }
+
     setBattle({
       ...battle,
       playerField: summon.newField,
@@ -319,6 +379,7 @@ export default function BattleScreen() {
       playerHand: summon.newHand,
       drawPile: summon.newDrawPile,
       playerDiscard: [...battle.playerDiscard, selectedCard],
+      log: appendLog(battle.log, logBatch),
     });
     setSelectedCard(null);
     setMessage(null);
@@ -333,7 +394,6 @@ export default function BattleScreen() {
     setBattle({ ...battle, phase: 'enemy_turn' });
     setSelectedCard(null);
     setMessage(null);
-    setTargetCells([]);
   }
 
   function finalize(winner: 'player' | 'enemy') {
@@ -359,9 +419,34 @@ export default function BattleScreen() {
       if (aliveIds.length > 0) addStarsToCards(aliveIds, rewards.stars);
 
       if (battle.opponent === 'bot') simulateBotWin(battle.planetId);
-      setBattle({ ...battle, phase: 'finished', winner: 'player', rewards });
+      setBattle({
+        ...battle,
+        phase: 'finished',
+        winner: 'player',
+        rewards,
+        log: appendLog(battle.log, [
+          makeLogEntry({
+            turn: battle.turn,
+            type: 'winner',
+            side: 'player',
+            text: 'Победа!',
+          }),
+        ]),
+      });
     } else {
-      setBattle({ ...battle, phase: 'finished', winner: 'enemy' });
+      setBattle({
+        ...battle,
+        phase: 'finished',
+        winner: 'enemy',
+        log: appendLog(battle.log, [
+          makeLogEntry({
+            turn: battle.turn,
+            type: 'winner',
+            side: 'enemy',
+            text: 'Поражение',
+          }),
+        ]),
+      });
     }
     setShowResult(true);
   }
@@ -437,16 +522,16 @@ export default function BattleScreen() {
   const triggerHints: string[] = [];
   if (selectedDef) {
     if (selectedDef.onSummon !== 'none') {
-      triggerHints.push(`При появлении: ${describeTrigger(selectedDef.onSummon)}`);
+      triggerHints.push(`При появлении: ${describeSummon(selectedDef.onSummon)}`);
     }
     if (selectedDef.onDeath !== 'none') {
-      triggerHints.push(`При гибели: ${describeTrigger(selectedDef.onDeath)}`);
+      triggerHints.push(`При гибели: ${describeDeath(selectedDef.onDeath)}`);
     }
     if (selectedDef.spell !== 'none') {
-      triggerHints.push(`Спел: ${describeTrigger(selectedDef.spell)}`);
+      triggerHints.push(`Спел: ${describeSpell(selectedDef.spell)}`);
     }
     if (selectedDef.skill !== 'none') {
-      triggerHints.push(`Навык: ${describeTrigger(selectedDef.skill)}`);
+      triggerHints.push(`Навык: ${describeSkill(selectedDef.skill)}`);
     }
     triggerHints.push(`Цель атаки: ${describePriority(selectedDef.priority)}`);
     if (selectedDef.alternative !== selectedDef.priority) {
@@ -476,6 +561,12 @@ export default function BattleScreen() {
               База: {enemyHp}/{enemyMaxHp}
             </ThemedText>
           </View>
+          <Button
+            key="log-btn"
+            label="Лог"
+            variant="secondary"
+            onPress={() => setShowLog(true)}
+          />
           <Button label="Сдаться" variant="ghost" onPress={goLobby} />
         </View>
         <BaseBar base={battle.enemyBase} />
@@ -502,7 +593,7 @@ export default function BattleScreen() {
         )}
       </View>
 
-      {/* ОСНОВНОЙ КОНТЕНТ — центрируем и ограничиваем ширину */}
+      {/* ОСНОВНОЙ КОНТЕНТ */}
       <View style={styles.mainOuter}>
         <View style={styles.main}>
           <View style={styles.fieldBlock}>
@@ -518,7 +609,6 @@ export default function BattleScreen() {
               field={battle.enemyField}
               side="enemy"
               onCellInfo={handleCellInfo}
-              targetCells={targetCells}
             />
           </View>
 
@@ -549,7 +639,7 @@ export default function BattleScreen() {
         </View>
       </View>
 
-      {/* ФУТЕР — рука + база */}
+      {/* ФУТЕР */}
       <View
         style={[
           styles.footer,
@@ -662,14 +752,11 @@ export default function BattleScreen() {
         </View>
       </View>
 
-      {/* СЛОЙ ПОДСКАЗКИ — абсолютный, не влияет на layout */}
+      {/* СЛОЙ ПОДСКАЗКИ */}
       {selectedDef && triggerHints.length > 0 && (
         <View
           pointerEvents="none"
-          style={[
-            styles.hintOverlay,
-            { bottom: insets.bottom + 150 },
-          ]}
+          style={[styles.hintOverlay, { bottom: insets.bottom + 150 }]}
         >
           <View
             style={[
@@ -736,6 +823,12 @@ export default function BattleScreen() {
         onClose={() => setInspected(null)}
       />
 
+      <BattleLogSheet
+        visible={showLog}
+        log={battle.log}
+        onClose={() => setShowLog(false)}
+      />
+
       {showResult && battle.winner && (
         <ResultOverlay
           winner={battle.winner}
@@ -747,27 +840,70 @@ export default function BattleScreen() {
   );
 }
 
-function describeTrigger(value: string): string {
-  const map: Record<string, string> = {
-    repair_base: '+3 hp слабейшей ячейке базы',
-    summon_drone_if_alone: 'если рядом пусто — призвать дрона',
-    shield_self: '+1 щит себе',
-    shield_aura: '+1 щит соседям по строке',
-    return_to_deck: 'вернуться в колоду',
-    draw_random: 'взять случайную карту',
-    shuffle_from_discard: 'вернуть карту из сброса в колоду',
-    heal_ally: 'вылечить союзника на 2',
-    double_strike: 'каждая вторая атака — двойной удар',
-    pierce: 'игнорирует 1 защиты',
-    aoe_side: 'задевает соседние столбцы',
-    heal_self: 'лечится на 1 при атаке',
-    snipe_back: 'бьёт в центральный столбец',
-    damage_aura: '+1 атаки соседям по строке',
-    scavenger: '+1 кредит при победе',
-    veteran: 'быстрее получает звёзды',
-    unyielding: 'не умирает с первого удара',
-  };
-  return map[value] ?? value;
+function describeSummon(value: string): string {
+  switch (value) {
+    case 'repair_base':
+      return '+3 hp слабейшей ячейке базы';
+    case 'summon_drone_if_alone':
+      return 'если рядом пусто — призвать дрона';
+    case 'shield_self':
+      return '+1 щит себе';
+    case 'shield_aura':
+      return '+1 щит соседям по строке';
+    default:
+      return value;
+  }
+}
+
+function describeDeath(value: string): string {
+  switch (value) {
+    case 'return_to_deck':
+      return 'вернуться в колоду';
+    case 'draw_random':
+      return 'взять случайную карту';
+    case 'shuffle_from_discard':
+      return 'вернуть карту из сброса в колоду';
+    case 'heal_ally':
+      return 'вылечить союзника на 2';
+    default:
+      return value;
+  }
+}
+
+function describeSpell(value: string): string {
+  switch (value) {
+    case 'double_strike':
+      return 'каждая вторая атака — двойной удар';
+    case 'pierce':
+      return 'игнорирует 1 защиты';
+    case 'aoe_side':
+      return 'задевает соседние столбцы';
+    case 'heal_self':
+      return 'лечится на 1 при атаке';
+    case 'snipe_back':
+      return 'бьёт в центральный столбец';
+    case 'shield_self':
+      return '+1 щит при появлении';
+    default:
+      return value;
+  }
+}
+
+function describeSkill(value: string): string {
+  switch (value) {
+    case 'damage_aura':
+      return '+1 атаки соседям по строке';
+    case 'shield_aura':
+      return '+1 щит соседям по строке';
+    case 'scavenger':
+      return '+1 кредит при победе';
+    case 'veteran':
+      return 'быстрее получает звёзды';
+    case 'unyielding':
+      return 'не умирает с первого удара';
+    default:
+      return value;
+  }
 }
 
 function describePriority(p: string): string {
@@ -911,7 +1047,6 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     gap: Spacing.two,
   },
-  // Центрируем поле и ограничиваем ширину
   mainOuter: {
     flex: 1,
     alignItems: 'center',
@@ -955,8 +1090,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   handCard: {
-    width: 96,          // фиксированная ширина
-    height: 68,         // фиксированная высота
+    width: 96,
+    height: 68,
     padding: Spacing.one,
     borderRadius: Radius.md,
     borderWidth: 1.5,
@@ -995,7 +1130,6 @@ const styles = StyleSheet.create({
     transform: [{ scale: 1.4 }],
     opacity: 0.92,
   },
-  // Слой подсказки — абсолютный, поверх всего
   hintOverlay: {
     position: 'absolute',
     left: Spacing.three,

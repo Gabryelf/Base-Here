@@ -543,7 +543,7 @@ export function makeStarterProfile(): PlayerProfile {
     activeShipId: 'ship_scout',
     planets: makeStarterPlanets(),
     currentPlanetId: 'planet_home',
-    version: '0.1.1',
+    version: '0.1.2',
     activeFlight: null,
     colonies: [],
   };

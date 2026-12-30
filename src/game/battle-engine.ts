@@ -7,11 +7,44 @@ import {
   ROW_UNLOCK_THRESHOLD,
   type BattleCell,
   type BattleField,
+  type BattleLogEntry,
   type BattleState,
   type BaseState,
   type CardDef,
   type CardInstance,
 } from './types';
+
+let logCounter = 0;
+function nextLogId(): string {
+  logCounter += 1;
+  return `log_${Date.now().toString(36)}_${logCounter}`;
+}
+
+/** Создать запись в логе */
+export function makeLogEntry(params: {
+  turn: number;
+  type: BattleLogEntry['type'];
+  side: 'player' | 'enemy';
+  text: string;
+}): BattleLogEntry {
+  return {
+    id: nextLogId(),
+    turn: params.turn,
+    type: params.type,
+    side: params.side,
+    text: params.text,
+  };
+}
+
+/** Добавить записи в лог, обрезая до 500 */
+export function appendLog(
+  current: BattleLogEntry[],
+  entries: BattleLogEntry[],
+): BattleLogEntry[] {
+  const merged = [...current, ...entries];
+  if (merged.length > 500) return merged.slice(merged.length - 500);
+  return merged;
+}
 
 export function emptyField(): BattleField {
   return Array.from({ length: FIELD_SIZE }, () =>
@@ -348,16 +381,6 @@ export function processSummonTrigger(
   return { newField, newBase, newHand, newDrawPile };
 }
 
-/**
- * Дотягивает руку до handSize, НЕ сбрасывая то, что уже есть.
- * Если в колоде недостаточно карт — замешивает сброс.
- * Если и сброса нет — возвращает руку, сколько получилось.
- *
- * @param currentHand — уже имеющиеся карты в руке
- * @param drawPile — колода
- * @param discard — сброс
- * @param handSize — целевой размер руки
- */
 export function refillHand(
   currentHand: string[],
   drawPile: string[],
@@ -390,6 +413,12 @@ export function shuffle<T>(arr: T[]): T[] {
   return a;
 }
 
+/**
+ * Атака: все аватары на поле бьют.
+ * Возвращает также newLogEntries — записи о каждой атаке.
+ * Логика: для каждой карты определяется цель, наносится урон,
+ * если цель — аватар и он погиб, пишется запись 'death'.
+ */
 export function resolveAttacks(params: {
   attackerField: BattleField;
   targetField: BattleField;
@@ -398,6 +427,8 @@ export function resolveAttacks(params: {
   targetDrawPile: string[];
   targetDiscard: string[];
   targetCollection: CardInstance[];
+  attackerSide: 'player' | 'enemy';
+  turn: number;
 }): {
   newAttackerField: BattleField;
   newTargetField: BattleField;
@@ -408,6 +439,7 @@ export function resolveAttacks(params: {
   totalDamage: number;
   baseDamageByCol: number[];
   deaths: Array<{ row: number; col: number; cell: BattleCell }>;
+  newLogEntries: BattleLogEntry[];
 } {
   const newAttackerField = params.attackerField.map((r) =>
     r.map((c) => (c ? { ...c } : (null as unknown as BattleCell))),
@@ -422,6 +454,7 @@ export function resolveAttacks(params: {
   let totalDamage = 0;
   const baseDamageByCol = [0, 0, 0, 0, 0];
   const deaths: Array<{ row: number; col: number; cell: BattleCell }> = [];
+  const newLogEntries: BattleLogEntry[] = [];
 
   for (let row = 0; row < FIELD_SIZE; row++) {
     for (let col = 0; col < FIELD_SIZE; col++) {
@@ -447,6 +480,15 @@ export function resolveAttacks(params: {
         baseDamageByCol[target.col] += dealt;
         totalDamage += dealt;
 
+        newLogEntries.push(
+          makeLogEntry({
+            turn: params.turn,
+            type: 'attack_base',
+            side: params.attackerSide,
+            text: `${def.name} бьёт базу (столбец ${target.col + 1}) на ${dealt}`,
+          }),
+        );
+
         if (def.spell === 'aoe_side') {
           for (const dc of [-1, 1]) {
             const c2 = target.col + dc;
@@ -456,17 +498,44 @@ export function resolveAttacks(params: {
               const d2 = b2 - newTargetBase[c2];
               baseDamageByCol[c2] += d2;
               totalDamage += d2;
+              if (d2 > 0) {
+                newLogEntries.push(
+                  makeLogEntry({
+                    turn: params.turn,
+                    type: 'attack_base',
+                    side: params.attackerSide,
+                    text: `${def.name} (AoE) задевает базу (столбец ${c2 + 1}) на ${d2}`,
+                  }),
+                );
+              }
             }
           }
         }
       } else {
         const victim = newTargetField[target.row][target.col];
         if (victim) {
+          const victimDef = CARD_DEFS[victim.defId];
           const { died } = applyDamage(victim, dmg);
           totalDamage += dmg;
+          newLogEntries.push(
+            makeLogEntry({
+              turn: params.turn,
+              type: 'attack_avatar',
+              side: params.attackerSide,
+              text: `${def.name} → ${victimDef?.name ?? '?'} на ${dmg} (осталось ${victim.currentHp} hp)`,
+            }),
+          );
           if (died) {
             deaths.push({ row: target.row, col: target.col, cell: victim });
             newTargetField[target.row][target.col] = null as unknown as BattleCell;
+            newLogEntries.push(
+              makeLogEntry({
+                turn: params.turn,
+                type: 'death',
+                side: params.attackerSide === 'player' ? 'enemy' : 'player',
+                text: `${victimDef?.name ?? '?'} погибает`,
+              }),
+            );
           }
         }
       }
@@ -478,6 +547,7 @@ export function resolveAttacks(params: {
   }
 
   for (const d of deaths) {
+    const def = CARD_DEFS[d.cell.defId];
     const trig = processDeathTrigger(
       d.cell,
       newTargetField,
@@ -489,11 +559,32 @@ export function resolveAttacks(params: {
     newTargetDrawPile = trig.newDrawPile;
     newTargetHand = trig.newHand;
     newTargetDiscard = trig.newDiscard;
+
+    if (def && def.onDeath !== 'none') {
+      const triggerText = describeDeathTriggerForLog(def.onDeath);
+      newLogEntries.push(
+        makeLogEntry({
+          turn: params.turn,
+          type: 'trigger',
+          side: params.attackerSide === 'player' ? 'enemy' : 'player',
+          text: `${def.name} (при гибели): ${triggerText}`,
+        }),
+      );
+    }
+
     if (trig.healAlly) {
       const ally = newTargetField[trig.healAlly.row][trig.healAlly.col];
       if (ally) {
         const allyDef = CARD_DEFS[ally.defId];
         ally.currentHp = Math.min(allyDef?.health ?? 99, ally.currentHp + trig.healAlly.amount);
+        newLogEntries.push(
+          makeLogEntry({
+            turn: params.turn,
+            type: 'trigger',
+            side: params.attackerSide === 'player' ? 'enemy' : 'player',
+            text: `${allyDef?.name ?? '?'} вылечен на ${trig.healAlly.amount} hp`,
+          }),
+        );
       }
     }
   }
@@ -512,7 +603,24 @@ export function resolveAttacks(params: {
     totalDamage,
     baseDamageByCol,
     deaths,
+    newLogEntries,
   };
+}
+
+/** Человекочитаемое описание onDeath для лога */
+function describeDeathTriggerForLog(value: string): string {
+  switch (value) {
+    case 'return_to_deck':
+      return 'возвращается в колоду';
+    case 'draw_random':
+      return 'тянет случайную карту';
+    case 'shuffle_from_discard':
+      return 'возвращает карту из сброса в колоду';
+    case 'heal_ally':
+      return 'лечит союзника на 2';
+    default:
+      return value;
+  }
 }
 
 export function checkWinner(
@@ -580,6 +688,15 @@ export function initBattle(params: {
   const playerStart = refillHand([], playerPile, [], HAND_SIZE);
   const enemyStart = refillHand([], enemyPile, [], HAND_SIZE);
 
+  const startLog: BattleLogEntry[] = [
+    makeLogEntry({
+      turn: 1,
+      type: 'turn_start',
+      side: 'player',
+      text: `Бой начался. Противник: ${opponent === 'bot' ? 'бот' : 'игрок'}`,
+    }),
+  ];
+
   return {
     planetId,
     opponent,
@@ -595,5 +712,6 @@ export function initBattle(params: {
     enemyHand: enemyStart.hand,
     enemyDrawPile: enemyStart.drawPile,
     enemyDiscard: enemyStart.discard,
+    log: startLog,
   };
 }

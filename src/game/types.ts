@@ -119,7 +119,6 @@ export type Planet = {
   colonyOwned: boolean;
   colonyIncomePerHour: number;
   botDifficulty: 'easy' | 'normal' | 'hard';
-  /** Уровень станции: 0 — нет, 1..3 — станция открыта */
   stationLevel: number;
 };
 
@@ -170,6 +169,26 @@ export type BattleField = BattleCell[][];
 /** База */
 export type BaseState = number[];
 
+/** Тип записи в логе боя */
+export type BattleLogEntryType =
+  | 'turn_start'
+  | 'cast'
+  | 'attack_base'
+  | 'attack_avatar'
+  | 'death'
+  | 'trigger'
+  | 'info'
+  | 'winner';
+
+/** Запись в логе боя */
+export type BattleLogEntry = {
+  id: string;
+  turn: number;
+  type: BattleLogEntryType;
+  side: 'player' | 'enemy';
+  text: string;
+};
+
 /** Состояние боя */
 export type BattleState = {
   planetId: string;
@@ -193,6 +212,7 @@ export type BattleState = {
     fuel: number;
     stars: number;
   };
+  log: BattleLogEntry[];
 };
 
 /** Редкость бустера */
@@ -205,7 +225,6 @@ export type BoosterDef = {
   description: string;
   price: number;
   cardsCount: number;
-  /** Шансы выпадения по редкостям (сумма = 1) */
   weights: Record<Rarity, number>;
 };
 
@@ -226,11 +245,11 @@ export const FLIGHT_CANCEL_REFUND = 0.5;
 export const SIMULATE_BOT_WIN = true;
 
 /** Константы рынка */
-export const MARKET_EXCHANGE_RATE = 0.5;  // базовая «невыгодность»: 1 ресурс = 0.5 кредита при продаже
-export const MARKET_DISCOUNT_PER_STATION = 0.05;  // +5% к курсу за каждую открытую станцию
+export const MARKET_EXCHANGE_RATE = 0.5;
+export const MARKET_DISCOUNT_PER_STATION = 0.05;
 export const MAX_STATION_LEVEL = 3;
 
 /** Константы флота */
-export const SHIP_UPGRADE_BASE_COST = 5;   // материалов на 0 → 1
-export const SHIP_UPGRADE_STEP = 3;         // +3 за каждый следующий уровень
+export const SHIP_UPGRADE_BASE_COST = 5;
+export const SHIP_UPGRADE_STEP = 3;
 export const MAX_SHIP_LEVEL = 3;
