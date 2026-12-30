@@ -75,8 +75,13 @@ export type CardInstance = {
   copies: number;
 };
 
+/**
+ * Колода привязана к герою.
+ * Один герой — одна колода.
+ */
 export type Deck = {
   id: string;
+  heroId: string;
   name: string;
   cardInstanceIds: string[];
 };
@@ -115,12 +120,35 @@ export type ColonyState = {
   lastCollectedAt: number;
 };
 
+/** Пассивка героя для боя */
+export type HeroPassive =
+  | { type: 'none' }
+  | { type: 'attack_bonus'; value: number }
+  | { type: 'base_hp_bonus'; value: number };
+
+/** Описание героя (каталог) */
+export type HeroDef = {
+  id: string;
+  name: string;
+  description: string;
+  /** Какая редкость открывает героя (5 разных карт этой редкости) */
+  unlockRarity: Rarity;
+  passive: HeroPassive;
+};
+
+/** Состояние героя в профиле */
+export type HeroState = {
+  heroId: string;
+  unlocked: boolean;
+};
+
 export type PlayerProfile = {
   playerId: string;
   displayName: string;
   resources: Resources;
   collection: CardInstance[];
   decks: Deck[];
+  /** Активная колода. Определяется автоматически как колода активного героя */
   activeDeckId: string | null;
   ships: Ship[];
   activeShipId: string | null;
@@ -129,6 +157,10 @@ export type PlayerProfile = {
   version: string;
   activeFlight: Flight | null;
   colonies: ColonyState[];
+  /** Все герои (открытые и закрытые) */
+  heroes: HeroState[];
+  /** Активный герой — его колода идёт в бой, его пассивка применяется */
+  activeHeroId: string;
 };
 
 export type BattleCell = {
@@ -161,12 +193,6 @@ export type BattleLogEntry = {
   text: string;
 };
 
-/**
- * Всплывающий урон.
- * - kind: 'base' — над ячейкой базы в столбце col
- * - kind: 'avatar' — над ячейкой (row, col) на поле
- * - side — чья сторона (куда прилетело)
- */
 export type DamagePopup = {
   id: number;
   side: 'player' | 'enemy';
@@ -232,3 +258,6 @@ export const MAX_STATION_LEVEL = 3;
 export const SHIP_UPGRADE_BASE_COST = 5;
 export const SHIP_UPGRADE_STEP = 3;
 export const MAX_SHIP_LEVEL = 3;
+
+/** Сколько разных карт одной редкости нужно для открытия героя */
+export const HERO_UNLOCK_COUNT = 5;

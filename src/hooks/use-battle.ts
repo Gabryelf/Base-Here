@@ -2,7 +2,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated } from 'react-native';
-import { useProfileStore } from '@/game/store';
+import { getHeroPassive, useProfileStore } from '@/game/store';
 import { CARD_DEFS } from '@/game/starter-data';
 import {
   appendLog,
@@ -44,6 +44,8 @@ export function useBattle() {
 
   const activeDeck = profile.decks.find((d) => d.id === profile.activeDeckId);
   const activeShip = profile.ships.find((s) => s.id === profile.activeShipId) ?? profile.ships[0];
+  const activeHeroId = profile.activeHeroId;
+  const heroPassive = getHeroPassive(activeHeroId);
 
   const [battle, setBattle] = useState<BattleState | null>(null);
   const [selectedCard, setSelectedCard] = useState<string | null>(null);
@@ -77,9 +79,10 @@ export function useBattle() {
         enemyDeck: activeDeck.cardInstanceIds,
         playerBaseBonus: activeShip?.baseBonusHp ?? 0,
         enemyBaseBonus: 0,
+        heroPassive,
       }),
     );
-  }, [battle, activeDeck, activeShip, planetId, opponent]);
+  }, [battle, activeDeck, activeShip, planetId, opponent, heroPassive]);
 
   const availableRows = useMemo(() => {
     if (!battle) return new Set<number>();
@@ -149,7 +152,7 @@ export function useBattle() {
     if (action) {
       const inst = profile.collection.find((c) => c.instanceId === action.cardInstanceId);
       if (inst) {
-        const cell = makeCell(inst.defId, inst.instanceId);
+        const cell = makeCell(inst.defId, inst.instanceId, 0);
         if (cell) {
           const def = CARD_DEFS[inst.defId];
           newEnemyField[action.row][action.col] = cell;
@@ -223,7 +226,6 @@ export function useBattle() {
 
     const winner = checkWinner(atkFromEnemy.newTargetBase, atkFromPlayer.newTargetBase);
 
-    // Показ всплывающего урона: приоритет — урон по базе, потом по аватарам
     const enemyBaseCol = atkFromPlayer.baseDamageByCol.findIndex((v) => v > 0);
     if (enemyBaseCol >= 0) {
       showDamagePopup('enemy', 'base', enemyBaseCol, atkFromPlayer.baseDamageByCol[enemyBaseCol]);
@@ -237,7 +239,6 @@ export function useBattle() {
           atkFromEnemy.baseDamageByCol[playerBaseCol],
         );
       } else if (atkFromEnemy.deaths.length > 0) {
-        // Кто-то из наших погиб — покажем урон по последнему погибшему
         const d = atkFromEnemy.deaths[0];
         showDamagePopup('player', 'avatar', d.col, d.cell.currentHp, d.row);
       } else if (atkFromPlayer.deaths.length > 0) {
@@ -326,7 +327,8 @@ export function useBattle() {
       setMessage(check.reason ?? 'Нельзя поставить');
       return;
     }
-    const cell = makeCell(def.id, inst.instanceId);
+    const attackBonus = heroPassive.type === 'attack_bonus' ? heroPassive.value : 0;
+    const cell = makeCell(def.id, inst.instanceId, attackBonus);
     if (!cell) return;
 
     const newField = battle.playerField.map((r) => [...r]);
@@ -383,12 +385,10 @@ export function useBattle() {
     setTargetCells([]);
   }
 
-  /** Тап по вражескому аватару — открыть превью */
   function handleCellInfo(cell: BattleCell) {
     setInspected({ defId: cell.defId, atk: cell.currentAtk, hp: cell.currentHp });
   }
 
-  /** Тап по своему аватару — показать, куда он бьёт */
   function handleOwnAvatarPress(row: number, col: number) {
     if (!battle) return;
     const cell = battle.playerField[row][col];
@@ -414,7 +414,6 @@ export function useBattle() {
     }
   }
 
-  /** Кто из моих аватаров бьёт по вражеской ячейке (row, col) в этом ходу */
   function whoTargetsEnemyCell(row: number, col: number): string[] {
     if (!battle) return [];
     const names: string[] = [];

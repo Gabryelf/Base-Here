@@ -1,6 +1,7 @@
 // src/game/battle-engine.ts
 import { CARD_DEFS } from './starter-data';
 import {
+  HeroPassive,
   BASE_CELL_HP,
   FIELD_SIZE,
   HAND_SIZE,
@@ -36,6 +37,7 @@ export function makeLogEntry(params: {
   };
 }
 
+
 /** Добавить записи в лог, обрезая до 500 */
 export function appendLog(
   current: BattleLogEntry[],
@@ -56,14 +58,18 @@ export function emptyBase(bonus = 0): BaseState {
   return Array.from({ length: FIELD_SIZE }, () => BASE_CELL_HP + bonus);
 }
 
-export function makeCell(defId: string, cardInstanceId: string): BattleCell | null {
+export function makeCell(
+  defId: string,
+  cardInstanceId: string,
+  attackBonus: number = 0,
+): BattleCell | null {
   const def = CARD_DEFS[defId];
   if (!def || def.kind !== 'avatar') return null;
   return {
     cardInstanceId,
     defId,
     currentHp: def.health,
-    currentAtk: def.attack,
+    currentAtk: def.attack + attackBonus,
     shields: 0,
     attackCount: 0,
   };
@@ -673,6 +679,8 @@ export function initBattle(params: {
   enemyDeck: string[];
   playerBaseBonus?: number;
   enemyBaseBonus?: number;
+  /** Пассивка активного героя игрока */
+  heroPassive?: HeroPassive;
 }): BattleState {
   const {
     planetId,
@@ -681,7 +689,12 @@ export function initBattle(params: {
     enemyDeck,
     playerBaseBonus = 0,
     enemyBaseBonus = 0,
+    heroPassive = { type: 'none' },
   } = params;
+
+  const hpBonus =
+    heroPassive.type === 'base_hp_bonus' ? heroPassive.value : 0;
+
 
   const playerPile = shuffle([...playerDeck]);
   const enemyPile = shuffle([...enemyDeck]);

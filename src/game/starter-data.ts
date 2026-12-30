@@ -4,12 +4,13 @@ import type {
   CardDef,
   CardInstance,
   Deck,
+  HeroDef,
+  HeroState,
   Planet,
   PlayerProfile,
   Ship,
 } from './types';
 
-/** Каталог всех карт в игре */
 export const CARD_DEFS: Record<string, CardDef> = {
   // ── Базовые ──
   scout_drone: {
@@ -388,7 +389,6 @@ export const CARD_DEFS: Record<string, CardDef> = {
   },
 };
 
-/** Бустеры */
 export const BOOSTER_DEFS: BoosterDef[] = [
   {
     id: 'common',
@@ -416,12 +416,45 @@ export const BOOSTER_DEFS: BoosterDef[] = [
   },
 ];
 
-/** Генератор уникальных id */
+/**
+ * Герои. Открываются синергией — 5 разных карт одной редкости.
+ * Пассивки пока заглушки (но работают в бою).
+ */
+export const HERO_DEFS: HeroDef[] = [
+  {
+    id: 'hero_novice',
+    name: 'Новобранец',
+    description: 'Зелёный командир. Никаких бонусов, но с него всё начинается.',
+    unlockRarity: 'common',
+    passive: { type: 'none' },
+  },
+  {
+    id: 'hero_tactician',
+    name: 'Тактик',
+    description: 'Понимает поле. Все его аватары бьют на 1 сильнее.',
+    unlockRarity: 'rare',
+    passive: { type: 'attack_bonus', value: 1 },
+  },
+  {
+    id: 'hero_general',
+    name: 'Полководец',
+    description: 'Укрепляет базу. +1 hp каждой ячейке базы.',
+    unlockRarity: 'epic',
+    passive: { type: 'base_hp_bonus', value: 1 },
+  },
+  {
+    id: 'hero_admiral',
+    name: 'Адмирал',
+    description: 'Легенда флота. +2 атаки всем аватарам.',
+    unlockRarity: 'legendary',
+    passive: { type: 'attack_bonus', value: 2 },
+  },
+];
+
 export function makeId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 }
 
-/** Стартовая коллекция — 13 карт */
 export function makeStarterCollection(): CardInstance[] {
   const seed: Array<{ defId: string; copies: number }> = [
     { defId: 'scout_drone', copies: 2 },
@@ -444,7 +477,7 @@ export function makeStarterCollection(): CardInstance[] {
   }));
 }
 
-/** Стартовая колода — все 13 */
+/** Стартовая колода привязана к герою 'hero_novice' */
 export function makeStarterDeck(collection: CardInstance[]): Deck {
   const deckCardIds: string[] = [];
   for (const c of collection) {
@@ -454,7 +487,8 @@ export function makeStarterDeck(collection: CardInstance[]): Deck {
   }
   return {
     id: makeId('deck'),
-    name: 'Стартовая колода',
+    heroId: 'hero_novice',
+    name: 'Колода новобранца',
     cardInstanceIds: deckCardIds.slice(0, 30),
   };
 }
@@ -523,6 +557,14 @@ export function makeStarterPlanets(): Planet[] {
   ];
 }
 
+/** Стартовые герои: только 'hero_novice' открыт */
+export function makeStarterHeroes(): HeroState[] {
+  return HERO_DEFS.map((h) => ({
+    heroId: h.id,
+    unlocked: h.id === 'hero_novice',
+  }));
+}
+
 export function makeStarterProfile(): PlayerProfile {
   const collection = makeStarterCollection();
   const deck = makeStarterDeck(collection);
@@ -543,8 +585,10 @@ export function makeStarterProfile(): PlayerProfile {
     activeShipId: 'ship_scout',
     planets: makeStarterPlanets(),
     currentPlanetId: 'planet_home',
-    version: '0.1.3',
+    version: '0.1.6',
     activeFlight: null,
     colonies: [],
+    heroes: makeStarterHeroes(),
+    activeHeroId: 'hero_novice',
   };
 }

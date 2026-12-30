@@ -1,14 +1,13 @@
 // src/app/(tabs)/map.tsx
 import { useEffect, useState } from 'react';
-import { useRouter } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { Sheet } from '@/components/ui/sheet';
 import { ScreenShell } from '@/components/screen-shell';
 import { Panel } from '@/components/ui/panel';
-import { Button } from '@/components/ui/button';
 import { ThemedText } from '@/components/themed-text';
+import { PlanetDetails } from '@/components/map/planet-details';
 import { useProfileStore } from '@/game/store';
-import { Radius, Spacing } from '@/constants/theme';
+import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { Planet } from '@/game/types';
 
@@ -28,7 +27,6 @@ export default function MapScreen() {
   const [selected, setSelected] = useState<Planet | null>(null);
   const [now, setNow] = useState(Date.now());
 
-  // Обновляем таймер раз в секунду, если есть активный полёт
   useEffect(() => {
     if (!activeFlight) return;
     const id = setInterval(() => {
@@ -40,24 +38,24 @@ export default function MapScreen() {
 
   return (
     <ScreenShell title="Карта">
-      {/* Активный полёт */}
       {activeFlight && (
         <Panel style={{ gap: Spacing.two }}>
-          <ThemedText type="subtitle">В полёте</ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">
+          <ThemedText key="flight-title" type="subtitle">
+            В полёте
+          </ThemedText>
+          <ThemedText key="flight-planet" type="small" themeColor="textSecondary">
             {planets.find((p) => p.id === activeFlight.planetId)?.name}
           </ThemedText>
           <View style={styles.progressRow}>
-            <ThemedText type="smallBold">
+            <ThemedText key={`flight-time-${Math.floor((activeFlight.arrivesAt - now) / 1000)}`} type="smallBold">
               {formatDuration(activeFlight.arrivesAt - now)}
             </ThemedText>
-            <ThemedText type="caption" themeColor="textSecondary">
+            <ThemedText key="flight-until" type="caption" themeColor="textSecondary">
               до прибытия
             </ThemedText>
           </View>
         </Panel>
       )}
-
       <View style={{ gap: Spacing.three }}>
         {planets.map((p) => {
           const isCurrent = p.id === currentId;
@@ -67,17 +65,17 @@ export default function MapScreen() {
               <Panel>
                 <View style={styles.row}>
                   <View style={{ flex: 1 }}>
-                    <ThemedText type="subtitle">
+                    <ThemedText key={`p-name-${p.id}`} type="subtitle">
                       {p.name}
                       {isCurrent ? ' · вы здесь' : ''}
                       {isFlyingTo ? ' · в полёте' : ''}
                     </ThemedText>
-                    <ThemedText type="small" themeColor="textSecondary">
+                    <ThemedText key={`p-desc-${p.id}`} type="small" themeColor="textSecondary">
                       {p.unlocked
                         ? p.description
                         : `🔒 Не исследована · топливо: ${p.distance}`}
                     </ThemedText>
-                    <ThemedText type="caption" themeColor="textSecondary">
+                    <ThemedText key={`p-colony-${p.id}`} type="caption" themeColor="textSecondary">
                       {p.colonyOwned
                         ? `🏛 Колония: +${p.colonyIncomePerHour} кр/ч`
                         : p.botDefeated
@@ -89,13 +87,21 @@ export default function MapScreen() {
                   </View>
                   {p.unlocked ? (
                     <View style={[styles.badge, { backgroundColor: theme.success }]}>
-                      <ThemedText type="caption" style={{ color: '#fff', fontWeight: '700' }}>
+                      <ThemedText
+                        key={`p-open-${p.id}`}
+                        type="caption"
+                        style={{ color: '#fff', fontWeight: '700' }}
+                      >
                         ОТКРЫТА
                       </ThemedText>
                     </View>
                   ) : (
                     <View style={[styles.badge, { backgroundColor: theme.textSecondary }]}>
-                      <ThemedText type="caption" style={{ color: '#fff', fontWeight: '700' }}>
+                      <ThemedText
+                        key={`p-locked-${p.id}`}
+                        type="caption"
+                        style={{ color: '#fff', fontWeight: '700' }}
+                      >
                         🔒
                       </ThemedText>
                     </View>
@@ -106,124 +112,16 @@ export default function MapScreen() {
           );
         })}
       </View>
-
       <Panel>
-        <ThemedText type="small" themeColor="textSecondary">
+        <ThemedText key="map-hint" type="small" themeColor="textSecondary">
           Нажми на планету, чтобы увидеть детали и полететь. Полёт тратит топливо
           и занимает время. После победы над ботом планета приносит доход.
         </ThemedText>
       </Panel>
-
-      {/* Модалка с деталями */}
       <Sheet visible={!!selected} onClose={() => setSelected(null)}>
-        {selected && (
-          <PlanetDetails
-            planet={selected}
-            onClose={() => setSelected(null)}
-          />
-        )}
+        {selected && <PlanetDetails planet={selected} onClose={() => setSelected(null)} />}
       </Sheet>
     </ScreenShell>
-  );
-}
-
-function PlanetDetails({ planet, onClose }: { planet: Planet; onClose: () => void }) {
-  const router = useRouter();
-  const theme = useTheme();
-  const profile = useProfileStore((s) => s.profile);
-  const startFlight = useProfileStore((s) => s.startFlight);
-  const simulateBotWin = useProfileStore((s) => s.simulateBotWin);
-  const collectColonyIncome = useProfileStore((s) => s.collectColonyIncome);
-  const [message, setMessage] = useState<string | null>(null);
-
-  const ship = profile.ships.find((s) => s.id === profile.activeShipId) ?? profile.ships[0];
-  const fuelCost = ship ? Math.ceil(planet.distance * ship.fuelEfficiency) : planet.distance;
-
-  const canFly = !planet.unlocked && !profile.activeFlight;
-  const canSimWin = planet.unlocked && !planet.botDefeated;
-  const canCollect = planet.colonyOwned;
-
-  return (
-    <ScrollView contentContainerStyle={{ gap: Spacing.three, padding: Spacing.four }}>
-      <ThemedText type="title">{planet.name}</ThemedText>
-      <ThemedText type="small" themeColor="textSecondary">
-        {planet.description}
-      </ThemedText>
-
-      <View style={{ gap: Spacing.one }}>
-        <ThemedText type="small">
-          Статус: {planet.unlocked ? '✅ открыта' : '🔒 не исследована'}
-        </ThemedText>
-        <ThemedText type="small">
-          Бот: {planet.botDefeated ? '✅ побеждён' : '—'}
-        </ThemedText>
-        <ThemedText type="small">
-          Колония: {planet.colonyOwned ? `🏛 +${planet.colonyIncomePerHour} кр/ч` : '—'}
-        </ThemedText>
-        {!planet.unlocked && (
-          <ThemedText type="small">
-            Стоимость полёта: ⛽ {fuelCost} (у тебя {profile.resources.fuel})
-          </ThemedText>
-        )}
-      </View>
-
-      {message && (
-        <Panel>
-          <ThemedText type="small">{message}</ThemedText>
-        </Panel>
-      )}
-
-      <View style={{ gap: Spacing.two }}>
-        {canFly && (
-          <Button
-            label={profile.resources.fuel < fuelCost ? 'Не хватает топлива' : 'Лететь'}
-            disabled={profile.resources.fuel < fuelCost}
-            onPress={() => {
-              const res = startFlight(planet.id);
-              if (res.ok) {
-                setMessage('Полёт начат. Следи за прогрессом на карте или в разделе «Флот».');
-              } else {
-                setMessage(res.reason ?? 'Ошибка');
-              }
-            }}
-          />
-        )}
-        {canSimWin && (
-          <Button
-            label="Симулировать победу над ботом (v0.0.3)"
-            variant="secondary"
-            onPress={() => {
-              simulateBotWin(planet.id);
-              setMessage('Бот побеждён! Колония основана. Доход можно собирать.');
-            }}
-          />
-        )}
-        {canCollect && (
-          <Button
-            label="Собрать доход"
-            onPress={() => {
-              const res = collectColonyIncome(planet.id);
-              if (res && res.amount > 0) {
-                setMessage(`Получено ◈ ${res.amount}`);
-              } else {
-                setMessage('Доход пока не накопился. Подожди или займись другими делами.');
-              }
-            }}
-          />
-        )}
-        {planet.unlocked && !profile.activeFlight && (
-          <Button
-            label="В бой с ботом"
-            onPress={() => {
-              onClose();
-              router.push({ pathname: '/battle', params: { planetId: planet.id, opponent: 'bot' } });
-            }}
-          />
-        )}
-      </View>
-
-      <Button label="Закрыть" variant="ghost" onPress={onClose} />
-    </ScrollView>
   );
 }
 
@@ -242,17 +140,5 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'baseline',
     gap: Spacing.two,
-  },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: '#000000aa',
-    justifyContent: 'center',
-    padding: Spacing.four,
-  },
-  modalCard: {
-    borderRadius: Radius.xl,
-    borderWidth: 1,
-    maxHeight: '85%',
-    overflow: 'hidden',
   },
 });

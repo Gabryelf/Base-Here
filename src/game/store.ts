@@ -2,11 +2,18 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
-import { BOOSTER_DEFS, CARD_DEFS, makeStarterProfile, makeId } from './starter-data';
+import {
+  BOOSTER_DEFS,
+  CARD_DEFS,
+  HERO_DEFS,
+  makeStarterProfile,
+  makeId,
+} from './starter-data';
 import type {
   BoosterRarity,
   Deck,
   Flight,
+  HeroPassive,
   PlayerProfile,
   Rarity,
   Resources,
@@ -16,6 +23,7 @@ import {
   DECK_MAX_SIZE,
   DECK_SIZE,
   FLIGHT_CANCEL_REFUND,
+  HERO_UNLOCK_COUNT,
   MARKET_DISCOUNT_PER_STATION,
   MARKET_EXCHANGE_RATE,
   MAX_DECK_COUNT,
@@ -25,7 +33,6 @@ import {
   SHIP_UPGRADE_STEP,
 } from './types';
 
-/** Стоимость апгрейда корабля на следующий уровень */
 export function shipUpgradeCost(level: number): number {
   return SHIP_UPGRADE_BASE_COST + level * SHIP_UPGRADE_STEP;
 }
@@ -39,10 +46,11 @@ type ProfileStore = {
   replaceProfile: (p: PlayerProfile) => void;
   resetProfile: () => void;
 
-  createDeck: (name?: string) => string | null;
+  createDeck: (heroId: string, name?: string) => string | null;
   deleteDeck: (deckId: string) => void;
   renameDeck: (deckId: string, name: string) => void;
   updateDeck: (deckId: string, cardInstanceIds: string[]) => void;
+  setActiveHero: (heroId: string) => void;
   setActiveDeck: (deckId: string) => void;
 
   setActiveShip: (shipId: string) => void;
@@ -58,15 +66,16 @@ type ProfileStore = {
 
   addStarsToCards: (cardInstanceIds: string[], stars: number) => void;
 
-  /** Обмен на рынке: from → to, количество from */
   exchangeResource: (
     from: keyof Resources,
     to: keyof Resources,
     amount: number,
   ) => { ok: boolean; reason?: string };
 
-  /** Открыть бустер: возвращает выпавшие карты (defId[]) и списывает кредиты */
   openBooster: (boosterId: BoosterRarity) => { ok: boolean; reason?: string; cards?: string[] };
+
+  /** Пересчитать синергию — открыть героев, у которых 5+ разных карт нужной редкости */
+  checkHeroUnlock: () => string[];
 };
 
 export const useProfileStore = create<ProfileStore>()(
@@ -92,13 +101,23 @@ export const useProfileStore = create<ProfileStore>()(
       replaceProfile: (p) => set({ profile: p }),
       resetProfile: () => set({ profile: makeStarterProfile() }),
 
-      createDeck: (name) => {
+      createDeck: (heroId, name) => {
         const state = get();
+        // Проверить, что у героя нет колоды
+        const existing = state.profile.decks.find((d) => d.heroId === heroId);
+        if (existing) return null;
+        // Проверить, что герой открыт
+        const hero = state.profile.heroes.find((h) => h.heroId === heroId);
+        if (!hero?.unlocked) return null;
+        // Проверить лимит
         if (state.profile.decks.length >= MAX_DECK_COUNT) return null;
+
+        const heroDef = HERO_DEFS.find((h) => h.id === heroId);
         const id = makeId('deck');
         const deck: Deck = {
           id,
-          name: name?.trim() || `Колода ${state.profile.decks.length + 1}`,
+          heroId,
+          name: name?.trim() || `Колода ${heroDef?.name ?? heroId}`,
           cardInstanceIds: [],
         };
         set({
@@ -140,12 +159,34 @@ export const useProfileStore = create<ProfileStore>()(
           },
         })),
 
+      setActiveHero: (heroId) =>
+        set((state) => {
+          const hero = state.profile.heroes.find((h) => h.heroId === heroId);
+          if (!hero?.unlocked) return state;
+          // Найти колоду этого героя
+          const deck = state.profile.decks.find((d) => d.heroId === heroId);
+          return {
+            profile: {
+              ...state.profile,
+              activeHeroId: heroId,
+              activeDeckId: deck?.id ?? null,
+            },
+          };
+        }),
+
       setActiveDeck: (deckId) =>
         set((state) => {
           const deck = state.profile.decks.find((d) => d.id === deckId);
           if (!deck) return state;
           if (deck.cardInstanceIds.length < DECK_SIZE) return state;
-          return { profile: { ...state.profile, activeDeckId: deckId } };
+          // Активная колода должна соответствовать активному герою
+          return {
+            profile: {
+              ...state.profile,
+              activeDeckId: deckId,
+              activeHeroId: deck.heroId,
+            },
+          };
         }),
 
       setActiveShip: (shipId) =>
@@ -325,7 +366,6 @@ export const useProfileStore = create<ProfileStore>()(
         if (planet.stationLevel >= MAX_STATION_LEVEL) {
           return { ok: false, reason: 'Станция максимального уровня' };
         }
-        // Стоимость повышения = 3 материала за уровень
         const cost = 3;
         if (state.profile.resources.materials < cost) {
           return { ok: false, reason: `Не хватает материалов (нужно ${cost})` };
@@ -367,22 +407,17 @@ export const useProfileStore = create<ProfileStore>()(
         const r = state.profile.resources;
         if (r[from] < amount) return { ok: false, reason: `Не хватает ${from}` };
 
-        // Курс: 1 единица from → MARKET_EXCHANGE_RATE единиц to
-        // Скидка: +5% за каждую станцию (сумма stationLevel всех планет)
         const totalStations = state.profile.planets.reduce(
           (sum, p) => sum + (p.stationLevel ?? 0),
           0,
         );
         const discount = 1 + totalStations * MARKET_DISCOUNT_PER_STATION;
-        // При обмене ресурс→кредиты: 1 from = MARKET_EXCHANGE_RATE * discount кредитов
-        // При обмене кредиты→ресурс: 1 ресурс = (1 / MARKET_EXCHANGE_RATE) / discount кредитов
         let received: number;
         if (to === 'credits') {
           received = Math.floor(amount * MARKET_EXCHANGE_RATE * discount);
         } else if (from === 'credits') {
           received = Math.floor((amount * MARKET_EXCHANGE_RATE) / discount);
         } else {
-          // ресурс → ресурс: через кредиты
           const mid = amount * MARKET_EXCHANGE_RATE * discount;
           received = Math.floor(mid * MARKET_EXCHANGE_RATE / discount);
         }
@@ -403,7 +438,6 @@ export const useProfileStore = create<ProfileStore>()(
           return { ok: false, reason: `Не хватает кредитов (нужно ${def.price})` };
         }
 
-        // Тянем карты по весам
         const allCards = Object.values(CARD_DEFS);
         const cards: string[] = [];
         for (let i = 0; i < def.cardsCount; i++) {
@@ -414,7 +448,6 @@ export const useProfileStore = create<ProfileStore>()(
           cards.push(chosen.id);
         }
 
-        // Добавляем в коллекцию
         const collection = [...state.profile.collection];
         for (const defId of cards) {
           const existing = collection.find((c) => c.defId === defId);
@@ -440,21 +473,77 @@ export const useProfileStore = create<ProfileStore>()(
             collection,
           },
         });
+
+        // Проверить синергию — вдруг открылся герой
+        get().checkHeroUnlock();
+
         return { ok: true, cards };
+      },
+
+      checkHeroUnlock: () => {
+        const state = get();
+        const unlocked: string[] = [];
+
+        // Считаем уникальные defId по редкостям
+        const byRarity: Record<Rarity, Set<string>> = {
+          common: new Set(),
+          rare: new Set(),
+          epic: new Set(),
+          legendary: new Set(),
+        };
+        for (const inst of state.profile.collection) {
+          const def = CARD_DEFS[inst.defId];
+          if (!def) continue;
+          byRarity[def.rarity].add(inst.defId);
+        }
+
+        // Какие герои должны быть открыты
+        const newHeroes = state.profile.heroes.map((h) => {
+          if (h.unlocked) return h;
+          const heroDef = HERO_DEFS.find((d) => d.id === h.heroId);
+          if (!heroDef) return h;
+          const count = byRarity[heroDef.unlockRarity].size;
+          if (count >= HERO_UNLOCK_COUNT) {
+            unlocked.push(heroDef.id);
+            return { ...h, unlocked: true };
+          }
+          return h;
+        });
+
+        if (unlocked.length > 0) {
+          set({
+            profile: { ...state.profile, heroes: newHeroes },
+          });
+        }
+        return unlocked;
       },
     }),
     {
       name: 'cosmic-colonies-profile-v1',
       storage: createJSONStorage(() => AsyncStorage),
-      version: 3,
+      version: 4,
       migrate: (persisted: any, _version: number) => {
         if (persisted?.profile) {
           persisted.profile.activeFlight = persisted.profile.activeFlight ?? null;
           persisted.profile.colonies = persisted.profile.colonies ?? [];
-          // Добавить stationLevel к планетам, если нет
           persisted.profile.planets = (persisted.profile.planets ?? []).map((p: any) => ({
             ...p,
             stationLevel: p.stationLevel ?? (p.id === 'planet_home' ? 1 : 0),
+          }));
+          // Миграция героев
+          if (!persisted.profile.heroes) {
+            persisted.profile.heroes = HERO_DEFS.map((h) => ({
+              heroId: h.id,
+              unlocked: h.id === 'hero_novice',
+            }));
+          }
+          if (!persisted.profile.activeHeroId) {
+            persisted.profile.activeHeroId = 'hero_novice';
+          }
+          // Миграция колод: добавить heroId
+          persisted.profile.decks = (persisted.profile.decks ?? []).map((d: any) => ({
+            ...d,
+            heroId: d.heroId ?? 'hero_novice',
           }));
         }
         return persisted;
@@ -466,7 +555,6 @@ export const useProfileStore = create<ProfileStore>()(
   ),
 );
 
-/** Случайная редкость по весам */
 function rollRarity(weights: Record<Rarity, number>): Rarity {
   const roll = Math.random();
   let acc = 0;
@@ -476,6 +564,12 @@ function rollRarity(weights: Record<Rarity, number>): Rarity {
     if (roll <= acc) return r;
   }
   return 'common';
+}
+
+/** Получить пассивку героя по его id */
+export function getHeroPassive(heroId: string): HeroPassive {
+  const def = HERO_DEFS.find((h) => h.id === heroId);
+  return def?.passive ?? { type: 'none' };
 }
 
 export const useResources = () => useProfileStore((s) => s.profile.resources);
