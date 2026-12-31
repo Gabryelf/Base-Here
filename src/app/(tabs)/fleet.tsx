@@ -46,7 +46,6 @@ export default function FleetScreen() {
     return () => clearInterval(id);
   }, [activeFlight, completeFlightIfDue]);
 
-  // Клампим индекс если массив кораблей уменьшился
   useEffect(() => {
     if (currentIdx >= ships.length) setCurrentIdx(Math.max(0, ships.length - 1));
   }, [ships.length, currentIdx]);
@@ -83,7 +82,6 @@ export default function FleetScreen() {
 
   return (
     <ScreenShell title="Флот">
-      {/* Активный полёт */}
       {activeFlight && flyingTo && (
         <Panel style={{ gap: Spacing.three }}>
           <ThemedText key="flight-title" type="subtitle">
@@ -125,51 +123,14 @@ export default function FleetScreen() {
         </Panel>
       ) : null}
 
-      {/* 3D-сцена корабля */}
+      {/* 3D-сцена */}
       <Panel style={styles.scenePanel}>
-        <View style={styles.sceneRow}>
-          <Pressable
-            onPress={prevShip}
-            disabled={ships.length < 2}
-            style={[
-              styles.arrowBtn,
-              {
-                backgroundColor: theme.backgroundSelected,
-                borderColor: theme.border,
-                opacity: ships.length < 2 ? 0.3 : 1,
-              },
-            ]}
-          >
-            <ThemedText key="arrow-left" type="subtitle" style={{ color: theme.text }}>
-              ‹
-            </ThemedText>
-          </Pressable>
-
-          <ShipPreview3D
-            key={`ship-${ship.id}-${ship.upgradeLevel}`}
-            shipId={ship.id}
-            level={ship.upgradeLevel}
-            size={240}
-          />
-
-          <Pressable
-            onPress={nextShip}
-            disabled={ships.length < 2}
-            style={[
-              styles.arrowBtn,
-              {
-                backgroundColor: theme.backgroundSelected,
-                borderColor: theme.border,
-                opacity: ships.length < 2 ? 0.3 : 1,
-              },
-            ]}
-          >
-            <ThemedText key="arrow-right" type="subtitle" style={{ color: theme.text }}>
-              ›
-            </ThemedText>
-          </Pressable>
-        </View>
-
+        <ShipPreview3D
+          key={`ship-${ship.id}-${ship.upgradeLevel}`}
+          shipId={ship.id}
+          level={ship.upgradeLevel}
+          size={280}
+        />
         <ThemedText key={`ship-name-${ship.id}`} type="subtitle" style={{ textAlign: 'center' }}>
           {ship.name}
         </ThemedText>
@@ -185,6 +146,79 @@ export default function FleetScreen() {
           </View>
         )}
       </Panel>
+
+      {/* Кнопки: влево / выбрать / вправо */}
+      <View style={styles.navRow}>
+        <Pressable
+          onPress={prevShip}
+          disabled={ships.length < 2}
+          style={[
+            styles.navBtn,
+            {
+              backgroundColor: theme.backgroundSelected,
+              borderColor: theme.border,
+              opacity: ships.length < 2 ? 0.3 : 1,
+            },
+          ]}
+        >
+          <ThemedText key="nav-left" type="subtitle" style={{ color: theme.text }}>
+            ‹
+          </ThemedText>
+        </Pressable>
+
+        {!isActive && !activeFlight ? (
+          <Pressable
+            onPress={() => {
+              setActiveShip(ship.id);
+              setMessage(`Активный корабль: ${ship.name}`);
+            }}
+            style={[
+              styles.selectBtn,
+              { backgroundColor: theme.accent, borderColor: theme.accent },
+            ]}
+          >
+            <ThemedText
+              key={`select-${ship.id}`}
+              type="smallBold"
+              style={{ color: theme.accentText }}
+            >
+              Выбрать
+            </ThemedText>
+          </Pressable>
+        ) : (
+          <View
+            style={[
+              styles.selectBtn,
+              { backgroundColor: theme.backgroundElement, borderColor: theme.border },
+            ]}
+          >
+            <ThemedText
+              key={`select-disabled-${ship.id}-${isActive ? 'active' : 'flight'}`}
+              type="smallBold"
+              themeColor="textSecondary"
+            >
+              {isActive ? 'Активен' : 'В полёте'}
+            </ThemedText>
+          </View>
+        )}
+
+        <Pressable
+          onPress={nextShip}
+          disabled={ships.length < 2}
+          style={[
+            styles.navBtn,
+            {
+              backgroundColor: theme.backgroundSelected,
+              borderColor: theme.border,
+              opacity: ships.length < 2 ? 0.3 : 1,
+            },
+          ]}
+        >
+          <ThemedText key="nav-right" type="subtitle" style={{ color: theme.text }}>
+            ›
+          </ThemedText>
+        </Pressable>
+      </View>
 
       {/* Прогресс апгрейда */}
       <Panel style={{ gap: Spacing.two }}>
@@ -225,26 +259,8 @@ export default function FleetScreen() {
             style={{ flex: 1 }}
           />
         </View>
-
-        {!isActive && !activeFlight && (
-          <Button
-            key={`fleet-activate-${ship.id}`}
-            label="Выбрать"
-            variant="secondary"
-            onPress={() => {
-              setActiveShip(ship.id);
-              setMessage(`Активный корабль: ${ship.name}`);
-            }}
-          />
-        )}
-        {!isActive && activeFlight && (
-          <ThemedText key="fleet-lock" type="caption" themeColor="textSecondary">
-            Нельзя менять корабль в полёте
-          </ThemedText>
-        )}
       </Panel>
 
-      {/* Модалки */}
       <ShipUpgradeSheet
         visible={showUpgrade}
         shipId={ship.id}
@@ -294,22 +310,31 @@ const styles = StyleSheet.create({
     gap: Spacing.three,
     paddingVertical: Spacing.four,
   },
-  sceneRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.three,
-  },
-  arrowBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   activeBadge: {
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.one,
     borderRadius: Radius.pill,
+  },
+  navRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    justifyContent: 'center',
+  },
+  navBtn: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  selectBtn: {
+    flex: 1,
+    height: 56,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

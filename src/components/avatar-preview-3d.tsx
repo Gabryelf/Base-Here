@@ -1,28 +1,28 @@
-// src/components/avatar-preview-3d.tsx
+// src/components/ship-preview-3d.tsx
 import { GLView, type ExpoWebGLRenderingContext } from 'expo-gl';
 import { useEffect, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import * as THREE from 'three';
+import { buildShipModel } from '@/game/ship-builder';
 
 type Props = {
-  /** Цвет модели (hex) */
-  color: number;
-  /** Форма: 0..3 */
-  shape?: number;
+  /** id корабля (для конфигурации) */
+  shipId: string;
+  /** Уровень апгрейда (влияет на цвет и точки) */
+  level?: number;
   /** Размер (px) */
   size?: number;
 };
 
 /**
- * Маленький 3D-превью одного аватара.
- * Изолирован: внутри нет ни Text, ни Pressable — только 3D-сцена.
- * Безопасен для dynamic-tree (не вызывает removeChild).
+ * 3D-модель корабля. Изолирован (без Text/Pressable внутри).
+ * Модель собирается через ship-builder (buildShipModel).
  */
-export function AvatarPreview3D({ color, shape = 0, size = 140 }: Props) {
+export function ShipPreview3D({ shipId, level = 0, size = 280 }: Props) {
   const sceneRef = useRef<THREE.Scene | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
-  const meshRef = useRef<THREE.Mesh | null>(null);
+  const groupRef = useRef<THREE.Group | null>(null);
   const rafRef = useRef<number | null>(null);
   const clockRef = useRef<THREE.Clock | null>(null);
   const readyRef = useRef(false);
@@ -38,44 +38,27 @@ export function AvatarPreview3D({ color, shape = 0, size = 140 }: Props) {
     scene.background = new THREE.Color(0x0a1020);
     sceneRef.current = scene;
 
+    // Камера чуть выше и дальше — корабль влезает целиком
     const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 100);
-    camera.position.set(0, 0, 4);
+    camera.position.set(0, 1.8, 6.5);
     camera.lookAt(0, 0, 0);
     cameraRef.current = camera;
 
-    scene.add(new THREE.AmbientLight(0xffffff, 0.8));
+    scene.add(new THREE.AmbientLight(0xffffff, 0.7));
     const dir = new THREE.DirectionalLight(0xffffff, 1.0);
-    dir.position.set(3, 4, 5);
+    dir.position.set(4, 6, 5);
     scene.add(dir);
-    const rim = new THREE.DirectionalLight(color, 0.8);
-    rim.position.set(-3, -2, 4);
+    const rim = new THREE.DirectionalLight(0x5b9dff, 0.7);
+    rim.position.set(-4, -2, 4);
     scene.add(rim);
+    const back = new THREE.DirectionalLight(0xa855f7, 0.4);
+    back.position.set(0, -3, -5);
+    scene.add(back);
 
-    // Геометрия по shape
-    let geo: THREE.BufferGeometry;
-    switch (shape % 4) {
-      case 0:
-        geo = new THREE.BoxGeometry(1.4, 1.4, 1.4);
-        break;
-      case 1:
-        geo = new THREE.CylinderGeometry(0.75, 0.75, 1.5, 16);
-        break;
-      case 2:
-        geo = new THREE.ConeGeometry(0.9, 1.7, 16);
-        break;
-      default:
-        geo = new THREE.OctahedronGeometry(1.0);
-    }
-    const mat = new THREE.MeshStandardMaterial({
-      color,
-      roughness: 0.45,
-      metalness: 0.35,
-      emissive: color,
-      emissiveIntensity: 0.2,
-    });
-    const mesh = new THREE.Mesh(geo, mat);
-    scene.add(mesh);
-    meshRef.current = mesh;
+    // Модель из фабрики
+    const group = buildShipModel(shipId, level);
+    scene.add(group);
+    groupRef.current = group;
 
     const renderer = new THREE.WebGLRenderer({
       // @ts-ignore
@@ -97,10 +80,9 @@ export function AvatarPreview3D({ color, shape = 0, size = 140 }: Props) {
     const loop = () => {
       if (!rendererRef.current || !sceneRef.current || !cameraRef.current) return;
       const t = clockRef.current?.getElapsedTime() ?? 0;
-      if (meshRef.current) {
-        meshRef.current.rotation.y = t * 0.8;
-        meshRef.current.rotation.x = Math.sin(t * 0.6) * 0.15;
-        meshRef.current.position.y = Math.sin(t * 1.3) * 0.12;
+      if (groupRef.current) {
+        groupRef.current.rotation.y = t * 0.4;
+        groupRef.current.position.y = Math.sin(t * 0.9) * 0.08;
       }
       rendererRef.current.render(sceneRef.current, cameraRef.current);
       gl.endFrameEXP();
@@ -113,10 +95,6 @@ export function AvatarPreview3D({ color, shape = 0, size = 140 }: Props) {
     return () => {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
       try {
-        meshRef.current?.geometry.dispose();
-        if (meshRef.current) (meshRef.current.material as THREE.Material).dispose();
-      } catch {}
-      try {
         rendererRef.current?.dispose();
       } catch {}
     };
@@ -124,7 +102,11 @@ export function AvatarPreview3D({ color, shape = 0, size = 140 }: Props) {
 
   return (
     <View style={[styles.wrap, { width: size, height: size }]}>
-      <GLView style={StyleSheet.absoluteFill} onContextCreate={onContextCreate} />
+      <GLView
+        key={`${shipId}-${level}`}
+        style={StyleSheet.absoluteFill}
+        onContextCreate={onContextCreate}
+      />
     </View>
   );
 }

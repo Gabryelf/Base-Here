@@ -30,6 +30,8 @@ import {
   type DamagePopup,
 } from '@/game/types';
 
+import type { AttackLine } from '@/components/battle/attack-line-overlay';
+
 export function useBattle() {
   const router = useRouter();
   const { planetId, opponent } = useLocalSearchParams<{
@@ -41,6 +43,8 @@ export function useBattle() {
   const addResources = useProfileStore((s) => s.addResources);
   const simulateBotWin = useProfileStore((s) => s.simulateBotWin);
   const addStarsToCards = useProfileStore((s) => s.addStarsToCards);
+
+  const [attackLine, setAttackLine] = useState<AttackLine | null>(null);
 
   const activeDeck = profile.decks.find((d) => d.id === profile.activeDeckId);
   const activeShip = profile.ships.find((s) => s.id === profile.activeShipId) ?? profile.ships[0];
@@ -116,10 +120,10 @@ export function useBattle() {
   }, [damagePopup, popupOpacity, popupScale]);
 
   useEffect(() => {
-    if (!castFx) return;
-    const t = setTimeout(() => setCastFx(null), 260);
+    if (!attackLine) return;
+    const t = setTimeout(() => setAttackLine(null), 1200);
     return () => clearTimeout(t);
-  }, [castFx]);
+  }, [attackLine]);
 
   function showDamagePopup(
     side: 'player' | 'enemy',
@@ -309,6 +313,7 @@ export function useBattle() {
     setSelectedCard(selectedCard === cardInstanceId ? null : cardInstanceId);
     setMessage(null);
     setTargetCells([]);
+    setAttackLine(null);
   }
 
   function handleCellPress(row: number, col: number) {
@@ -415,14 +420,17 @@ export function useBattle() {
     if (!target) {
       setTargetCells([]);
       setMessage('Цели нет');
+      setAttackLine(null);
       return;
     }
     if (target.type === 'base') {
       setTargetCells([{ row: 0, col: target.col }]);
       setMessage(`Цель: база врага (столбец ${target.col + 1})`);
+      setAttackLine({ from: { row, col }, to: { type: 'base', col: target.col } });
     } else {
       setTargetCells([{ row: target.row, col: target.col }]);
       setMessage(`Цель: аватар (${target.row + 1},${target.col + 1})`);
+      setAttackLine({ from: { row, col }, to: { type: 'avatar', row: target.row, col: target.col } });
     }
   }
 
@@ -453,6 +461,7 @@ export function useBattle() {
     setSelectedCard(null);
     setMessage(null);
     setTargetCells([]);
+    setAttackLine(null);
   }
 
   function finalize(winner: 'player' | 'enemy') {
@@ -543,6 +552,7 @@ export function useBattle() {
 
   return {
     battle,
+    attackLine,
     selectedCard,
     selectedDef,
     message,

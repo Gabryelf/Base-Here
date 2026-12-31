@@ -6,8 +6,10 @@ import {
   BOOSTER_DEFS,
   CARD_DEFS,
   HERO_DEFS,
+  SHIP_DEFS,
   makeDefaultDeckForHero,
   makeId,
+  makeShipFromDef,
   makeStarterProfile,
 } from './starter-data';
 import type {
@@ -18,6 +20,7 @@ import type {
   PlayerProfile,
   Rarity,
   Resources,
+  Ship,
 } from './types';
 import {
   COLONY_MAX_HOURS,
@@ -53,6 +56,7 @@ type ProfileStore = {
 
   setActiveShip: (shipId: string) => void;
   upgradeShip: (shipId: string) => { ok: boolean; reason?: string };
+  buyShip: (shipDefId: string) => { ok: boolean; reason?: string };
 
   startFlight: (planetId: string) => { ok: boolean; reason?: string };
   cancelFlight: () => void;
@@ -184,6 +188,33 @@ export const useProfileStore = create<ProfileStore>()(
                   }
                 : s,
             ),
+          },
+        });
+        return { ok: true };
+      },
+
+      buyShip: (shipDefId) => {
+        const state = get();
+        const def = SHIP_DEFS.find((s) => s.id === shipDefId);
+        if (!def) return { ok: false, reason: 'Корабль не найден' };
+        if (state.profile.ships.some((s) => s.id === shipDefId)) {
+          return { ok: false, reason: 'Уже куплен' };
+        }
+        if (state.profile.resources.credits < def.buyPrice) {
+          return {
+            ok: false,
+            reason: `Не хватает кредитов (нужно ${def.buyPrice})`,
+          };
+        }
+        const newShip = makeShipFromDef(def);
+        set({
+          profile: {
+            ...state.profile,
+            resources: {
+              ...state.profile.resources,
+              credits: state.profile.resources.credits - def.buyPrice,
+            },
+            ships: [...state.profile.ships, newShip],
           },
         });
         return { ok: true };
@@ -378,7 +409,7 @@ export const useProfileStore = create<ProfileStore>()(
           received = Math.floor((amount * MARKET_EXCHANGE_RATE) / discount);
         } else {
           const mid = amount * MARKET_EXCHANGE_RATE * discount;
-          received = Math.floor(mid * MARKET_EXCHANGE_RATE / discount);
+          received = Math.floor((mid * MARKET_EXCHANGE_RATE) / discount);
         }
         if (received <= 0) return { ok: false, reason: 'Слишком маленькая сумма' };
 
@@ -438,10 +469,6 @@ export const useProfileStore = create<ProfileStore>()(
         return { ok: true, cards };
       },
 
-      /**
-       * Пересчитать синергию — открыть героев, у которых 5+ разных карт редкости.
-       * При открытии героя — автоматически создать дефолтную колоду.
-       */
       checkHeroUnlock: () => {
         const state = get();
         const unlocked: string[] = [];
@@ -472,7 +499,6 @@ export const useProfileStore = create<ProfileStore>()(
         });
 
         if (unlocked.length > 0) {
-          // Создать дефолтную колоду для каждого нового героя
           const newDecks: Deck[] = [];
           for (const heroId of unlocked) {
             const already = state.profile.decks.find((d) => d.heroId === heroId);
@@ -494,7 +520,7 @@ export const useProfileStore = create<ProfileStore>()(
     {
       name: 'cosmic-colonies-profile-v1',
       storage: createJSONStorage(() => AsyncStorage),
-      version: 5,
+      version: 7,
       migrate: (persisted: any, _version: number) => {
         if (persisted?.profile) {
           persisted.profile.activeFlight = persisted.profile.activeFlight ?? null;
@@ -516,29 +542,22 @@ export const useProfileStore = create<ProfileStore>()(
             ...d,
             heroId: d.heroId ?? 'hero_novice',
           }));
-          // Миграция 4 → 5: если у героя открыт, но нет колоды — создать дефолтную
-          const unlockedHeroes = (persisted.profile.heroes ?? [])
-            .filter((h: any) => h.unlocked)
-            .map((h: any) => h.heroId);
-          const decks = persisted.profile.decks ?? [];
-          const newDecks: Deck[] = [];
-          for (const heroId of unlockedHeroes) {
-            if (decks.some((d: any) => d.heroId === heroId)) continue;
-            const deck = makeDefaultDeckForHero(
-              heroId,
-              persisted.profile.collection ?? [],
-              true,
-            );
-            newDecks.push(deck);
-          }
-          if (newDecks.length > 0) {
-            persisted.profile.decks = [...decks, ...newDecks];
-            if (!persisted.profile.activeDeckId) {
-              const heroDeck = persisted.profile.decks.find(
-                (d: any) => d.heroId === persisted.profile.activeHeroId,
-              );
-              if (heroDeck) persisted.profile.activeDeckId = heroDeck.id;
+          // v7: убедиться, что все корабли корректные + стартовый на месте
+          persisted.profile.ships = (persisted.profile.ships ?? []).map((s: any) => ({
+            ...s,
+            upgradeLevel: s.upgradeLevel ?? 0,
+            baseBonusHp: s.baseBonusHp ?? 0,
+            deckReserve: s.deckReserve ?? 10,
+            fuelEfficiency: s.fuelEfficiency ?? 1.0,
+          }));
+          if (persisted.profile.ships.length === 0) {
+            const starterDef = SHIP_DEFS.find((s) => s.id === 'ship_scout');
+            if (starterDef) {
+              persisted.profile.ships.push(makeShipFromDef(starterDef));
             }
+          }
+          if (!persisted.profile.activeShipId) {
+            persisted.profile.activeShipId = persisted.profile.ships[0]?.id ?? 'ship_scout';
           }
         }
         return persisted;

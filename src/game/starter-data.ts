@@ -10,11 +10,11 @@ import type {
   PlayerProfile,
   Rarity,
   Ship,
+  ShipDef,
 } from './types';
 import { DECK_MAX_SIZE, DECK_SIZE } from './types';
 
 export const CARD_DEFS: Record<string, CardDef> = {
-  // ── Базовые ──
   scout_drone: {
     id: 'scout_drone',
     name: 'Дрон-разведчик',
@@ -449,6 +449,46 @@ export const HERO_DEFS: HeroDef[] = [
   },
 ];
 
+/** Каталог кораблей */
+export const SHIP_DEFS: ShipDef[] = [
+  {
+    id: 'ship_scout',
+    name: 'Скаут «Первопроходец»',
+    description: 'Лёгкий разведчик. Дёшев в топливе, но слабый бонус к базе.',
+    buyPrice: 0, // стартовый, бесплатный
+    baseStats: {
+      fuelEfficiency: 1.0,
+      baseBonusHp: 0,
+      deckReserve: 10,
+    },
+    tier: 'starter',
+  },
+  {
+    id: 'ship_frigate',
+    name: 'Фрегат «Страж»',
+    description: 'Сбалансированный корабль. +2 hp базы, +2 резерва, чуть больше топлива.',
+    buyPrice: 500,
+    baseStats: {
+      fuelEfficiency: 0.95,
+      baseBonusHp: 2,
+      deckReserve: 12,
+    },
+    tier: 'medium',
+  },
+  {
+    id: 'ship_dreadnought',
+    name: 'Дредноут «Гроза»',
+    description: 'Тяжёлый крейсер. +4 hp базы, +4 резерва, экономичный.',
+    buyPrice: 1200,
+    baseStats: {
+      fuelEfficiency: 0.85,
+      baseBonusHp: 4,
+      deckReserve: 14,
+    },
+    tier: 'heavy',
+  },
+];
+
 export function makeId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 }
@@ -475,27 +515,15 @@ export function makeStarterCollection(): CardInstance[] {
   }));
 }
 
-/**
- * Дефолтная колода для героя.
- * Подбирает карты из коллекции по редкости героя.
- * Если карт не хватает — берёт из общих (common) в первую очередь.
- *
- * Правила:
- * - Целевая редкость = unlockRarity героя (hero_novice → common, hero_tactician → rare, ...).
- * - Сначала набираем карты целевой редкости (сколько есть копий в коллекции).
- * - Потом добираем до DECK_SIZE (10) картами других редкостей (common приоритет).
- * - Максимум DECK_MAX_SIZE (30).
- */
 export function makeDefaultDeckForHero(
   heroId: string,
   collection: CardInstance[],
-  heroUnlocked: boolean,
+  _heroUnlocked: boolean,
 ): Deck {
   const heroDef = HERO_DEFS.find((h) => h.id === heroId);
   const name = `Колода ${heroDef?.name ?? heroId}`;
   const deckCardIds: string[] = [];
 
-  // Собираем все карты коллекции по редкости (с учётом copies)
   type PoolCard = { instanceId: string; defId: string; rarity: Rarity; copies: number };
   const pool: PoolCard[] = [];
   for (const inst of collection) {
@@ -511,7 +539,6 @@ export function makeDefaultDeckForHero(
 
   const targetRarity = heroDef?.unlockRarity ?? 'common';
 
-  // 1. Сначала целевая редкость (по одной копии из каждого instanceId)
   const targetCards = pool.filter((c) => c.rarity === targetRarity);
   for (const c of targetCards) {
     for (let i = 0; i < c.copies; i++) {
@@ -520,7 +547,6 @@ export function makeDefaultDeckForHero(
     }
   }
 
-  // 2. Если меньше DECK_SIZE — добираем common
   if (deckCardIds.length < DECK_SIZE) {
     const commonCards = pool.filter((c) => c.rarity === 'common');
     for (const c of commonCards) {
@@ -533,7 +559,6 @@ export function makeDefaultDeckForHero(
     }
   }
 
-  // 3. Если всё ещё меньше — любые оставшиеся
   if (deckCardIds.length < DECK_SIZE) {
     for (const c of pool) {
       const alreadyInDeck = deckCardIds.filter((id) => id === c.instanceId).length;
@@ -553,15 +578,21 @@ export function makeDefaultDeckForHero(
   };
 }
 
-export function makeStarterShip(): Ship {
+/** Создать Ship из ShipDef (для покупки или старта) */
+export function makeShipFromDef(def: ShipDef): Ship {
   return {
-    id: 'ship_scout',
-    name: 'Скаут «Первопроходец»',
-    fuelEfficiency: 1.0,
-    baseBonusHp: 0,
-    deckReserve: 10,
+    id: def.id,
+    name: def.name,
+    fuelEfficiency: def.baseStats.fuelEfficiency,
+    baseBonusHp: def.baseStats.baseBonusHp,
+    deckReserve: def.baseStats.deckReserve,
     upgradeLevel: 0,
   };
+}
+
+export function makeStarterShip(): Ship {
+  const def = SHIP_DEFS.find((s) => s.id === 'ship_scout')!;
+  return makeShipFromDef(def);
 }
 
 export function makeStarterPlanets(): Planet[] {
@@ -644,7 +675,7 @@ export function makeStarterProfile(): PlayerProfile {
     activeShipId: 'ship_scout',
     planets: makeStarterPlanets(),
     currentPlanetId: 'planet_home',
-    version: '0.1.7',
+    version: '0.1.9',
     activeFlight: null,
     colonies: [],
     heroes: makeStarterHeroes(),

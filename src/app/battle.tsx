@@ -11,6 +11,7 @@ import { BattleHintOverlay } from '@/components/battle/battle-hint-overlay';
 import { BattleCastOverlay } from '@/components/battle/battle-cast-overlay';
 import { BattleLogSheet } from '@/components/battle/battle-log-sheet';
 import { BattleResultOverlay } from '@/components/battle/battle-result-overlay';
+import { AttackLineOverlay } from '@/components/battle/attack-line-overlay';
 import { AvatarDetailSheet } from '@/components/avatar-detail-sheet';
 import { useBattle } from '@/hooks/use-battle';
 import { useTheme } from '@/hooks/use-theme';
@@ -158,6 +159,9 @@ export default function BattleScreen() {
               popupOpacity={b.popupOpacity}
             />
           </View>
+
+          {/* Линия атаки — поверх обоих полей */}
+          <AttackLineOverlay line={b.attackLine} />
         </View>
       </View>
 
@@ -254,6 +258,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.two,
     paddingVertical: Spacing.two,
     gap: Spacing.two,
+    position: 'relative',
   },
   divider: {
     alignItems: 'center',
