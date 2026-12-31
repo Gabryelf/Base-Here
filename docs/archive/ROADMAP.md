@@ -117,3 +117,22 @@
 - Кнопки `‹`, `Выбрать`, `›` — в один ряд под сценой.
 - Линия атаки: `AttackLineOverlay` (2D-точки), при тапе на своего аватара — `attackLine = { from, to }`. Автоочистка через 1.2 сек.
 - Иконки табов работают (через `assets/icons/tabs/`).
+
+## v0.2.0
+- 3D-карта: `MapScene3D` (GLView + three) — звёздное поле (400 частиц), планеты (шары с кольцами), станции (октаэдры), текущая планета (halo-обводка). Камера фиксированная (без вращения).
+- Транзитный путь: `buildPath(from, to)` — чекпоинты (2–4) между планетами. Каждый чекпоинт — линия + сфера (цвет: красный — враги, зелёный — мирные). Пройденные — тусклые, текущий — яркий.
+- Корабль на 3D-сцене: куб на текущем чекпоинте. Плавный полёт — в v0.2.1.
+- События на чекпоинтах: `CheckpointEventSheet` — при достижении показывается модалка с описанием, кнопки «Начать» / «Пропустить».
+- 6 типов событий: враги (`race`, `battle`, `negotiation`), мирные (`trade`, `defend`, `escort`).
+- Мини-игры (`components/minigames/`):
+  - `RaceGame` — тапай «Ускориться», успей до финиша (соперник движется авто).
+  - `BattleGame` — сбивай врагов (летят сверху), таймер 15 сек, нужно ≥ 8.
+  - `MemoryGame` — сетка карт, открывай по 2, собери 4 пары за 10 попыток.
+  - `DefendGame` — защити станцию (hp 100), налётчики летят к центру, 15 сек.
+  - `EscortGame` — 3 союзника, угрозы летят навстречу, 15 сек.
+- Награды за события: `resolveCheckpoint('win')` → кредиты + ресурсы (зависит от типа события), `'lose'` → −10 кредитов, `'skipped'` → ничего.
+- Больше локаций: 8 планет/станций в `MAP_LOCATIONS` (`map-config.ts`) — `planet_home`, `station_alpha`, `planet_kepler`, `planet_ceres`, `station_beta`, `planet_tycho`, `planet_helios`, `planet_vela`. У каждой — `type`, `position` (x, z), `color`, `distance`.
+- `Planet.type: 'planet' | 'station'`, `position`, `color` — для 3D-сцены.
+- `Flight` расширен: `path: PathCheckpoint[]`, `currentCheckpointIdx`, `status: 'flying' | 'at_checkpoint' | 'done'`, `lastEventResult`.
+- `startFlight` генерирует `path` через `buildPath`. `advanceCheckpoint`, `resolveCheckpoint` — экшены в store.
+- Миграция v7→v8: для планет — `type`, `position`, `color` из `MAP_LOCATIONS`; для `activeFlight` — `path`, `currentCheckpointIdx`, `status`.

@@ -103,3 +103,14 @@
 - **`Unable to resolve ships-tab`** → файл `src/components/shop/ships-tab.tsx` не создан. Создать (с `useState` в импорте).
 - **Второй корабль не появился во флоте** → новые корабли появляются **в магазине** (вкладка «Корабли»), не во флоте. Их нужно купить. Если в магазине их нет — `ships-tab` не загрузился (см. выше) или `SHIP_DEFS` в `starter-data.ts` не применился (должно быть 3 записи).
 - **Иконки табов** → работают (через `assets/icons/tabs/` + fallback-эмодзи).
+
+## v0.2.0 — 3D-карта, события, мини-игры
+- **Карта — плоский список, нет визуала** → `MapScene3D` (GLView + three): звёзды, планеты (шары с кольцами), станции (октаэдры), текущая планета (halo). Камера фиксирована.
+- **Полёт — просто таймер, не видно пути** → `PathCheckpoint` + `Flight.path`. Путь на 3D-сцене — линия + сферы-чекпоинты (цвет по типу). Корабль — куб на текущем чекпоинте.
+- **Нет событий в полёте** → `CheckpointEventSheet` (при `status === 'at_checkpoint'`), 6 типов событий (враги/мирные × 3). Кнопки «Начать» / «Пропустить».
+- **Мало локаций** → `MAP_LOCATIONS` (8 шт.) в `map-config.ts`. `Planet` получил `type`, `position`, `color`.
+- **Миграция** → v7→v8: для планет — `type`, `position`, `color` из `MAP_LOCATIONS`; новые локации добавляются, если их нет; `activeFlight.path` / `currentCheckpointIdx` / `status`.
+- **`Flight` расширен** → `path`, `currentCheckpointIdx`, `status`, `lastEventResult`. `startFlight` генерирует путь, `advanceCheckpoint` сдвигает, `resolveCheckpoint` начисляет награды/штрафы.
+- **5 мини-игр** → `RaceGame`, `BattleGame`, `MemoryGame`, `DefendGame`, `EscortGame` в `components/minigames/`. Каждая — 2D-оверлей в `Sheet`.
+- **Награды** → `resolveCheckpoint('win')`: кредиты + ресурсы (зависит от события), `'lose'`: −10 кредитов, `'skipped'`: 0.
+- **`completeFlightIfDue`** → не по таймеру, а по `status === 'done'` (все чекпоинты пройдены). `unlock` планеты, `currentPlanetId`.
