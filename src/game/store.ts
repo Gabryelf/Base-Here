@@ -12,6 +12,8 @@ import {
   makeShipFromDef,
   makeStarterProfile,
 } from './starter-data';
+import { buildPath } from './event-engine';
+import { MAP_LOCATIONS } from './map-config';
 import type {
   BoosterRarity,
   Deck,
@@ -60,6 +62,10 @@ type ProfileStore = {
 
   startFlight: (planetId: string) => { ok: boolean; reason?: string };
   cancelFlight: () => void;
+  /** Сдвинуть индекс чекпоинта (после успешного события) */
+  advanceCheckpoint: () => void;
+  /** Обработать результат события (начислить награды/штрафы) */
+  resolveCheckpoint: (outcome: 'win' | 'lose' | 'skipped') => void;
   completeFlightIfDue: () => void;
 
   collectColonyIncome: (planetId: string) => { amount: number } | null;
@@ -233,13 +239,22 @@ export const useProfileStore = create<ProfileStore>()(
         if (p.resources.fuel < cost) {
           return { ok: false, reason: `Не хватает топлива (нужно ${cost})` };
         }
+        const fromPlanet = p.planets.find((x) => x.id === p.currentPlanetId) ?? planet;
         const now = Date.now();
         const durationMs = planet.distance * 3000;
+
+        // Генерируем транзитный путь
+        const path = buildPath(fromPlanet, planet);
+
         const flight: Flight = {
           planetId,
           startedAt: now,
           arrivesAt: now + durationMs,
           fuelSpent: cost,
+          path,
+          currentCheckpointIdx: 0,
+          status: 'flying',
+          lastEventResult: null,
         };
         set({
           profile: {
@@ -268,11 +283,88 @@ export const useProfileStore = create<ProfileStore>()(
           };
         }),
 
+      advanceCheckpoint: () =>
+        set((state) => {
+          const f = state.profile.activeFlight;
+          if (!f) return state;
+          if (f.status !== 'at_checkpoint') return state;
+          const nextIdx = f.currentCheckpointIdx + 1;
+          const isLast = nextIdx >= f.path.length;
+          return {
+            profile: {
+              ...state.profile,
+              activeFlight: {
+                ...f,
+                currentCheckpointIdx: nextIdx,
+                status: isLast ? 'done' : 'flying',
+              },
+            },
+          };
+        }),
+
+      resolveCheckpoint: (outcome) =>
+        set((state) => {
+          const f = state.profile.activeFlight;
+          if (!f) return state;
+          const cp = f.path[f.currentCheckpointIdx];
+          if (!cp) return state;
+
+          let delta: Partial<Resources> = {};
+          if (outcome === 'win') {
+            // Награды зависят от типа события
+            switch (cp.event) {
+              case 'race':
+                delta = { credits: 30, fuel: 2 };
+                break;
+              case 'battle':
+                delta = { credits: 40, equipment: 1 };
+                break;
+              case 'negotiation':
+                delta = { credits: 20, materials: 2 };
+                break;
+              case 'trade':
+                delta = { credits: 25, food: 3 };
+                break;
+              case 'defend':
+                delta = { credits: 35, materials: 1 };
+                break;
+              case 'escort':
+                delta = { credits: 30, fuel: 2 };
+                break;
+            }
+          } else if (outcome === 'lose') {
+            // Штраф — небольшой
+            delta = { credits: -10 };
+          }
+          // 'skipped' — ничего
+
+          const r = state.profile.resources;
+          const next: Resources = {
+            credits: Math.max(0, r.credits + (delta.credits ?? 0)),
+            fuel: Math.max(0, r.fuel + (delta.fuel ?? 0)),
+            food: Math.max(0, r.food + (delta.food ?? 0)),
+            materials: Math.max(0, r.materials + (delta.materials ?? 0)),
+            equipment: Math.max(0, r.equipment + (delta.equipment ?? 0)),
+          };
+          return {
+            profile: {
+              ...state.profile,
+              resources: next,
+              activeFlight: {
+                ...f,
+                lastEventResult: outcome,
+              },
+            },
+          };
+        }),
+
       completeFlightIfDue: () => {
         const state = get();
         const f = state.profile.activeFlight;
         if (!f) return;
-        if (Date.now() < f.arrivesAt) return;
+        // Полёт считается завершённым, если все чекпоинты пройдены
+        if (f.currentCheckpointIdx < f.path.length) return;
+        if (f.status !== 'done') return;
         set({
           profile: {
             ...state.profile,
@@ -520,15 +612,46 @@ export const useProfileStore = create<ProfileStore>()(
     {
       name: 'cosmic-colonies-profile-v1',
       storage: createJSONStorage(() => AsyncStorage),
-      version: 7,
+      version: 8,
       migrate: (persisted: any, _version: number) => {
         if (persisted?.profile) {
           persisted.profile.activeFlight = persisted.profile.activeFlight ?? null;
           persisted.profile.colonies = persisted.profile.colonies ?? [];
-          persisted.profile.planets = (persisted.profile.planets ?? []).map((p: any) => ({
-            ...p,
-            stationLevel: p.stationLevel ?? (p.id === 'planet_home' ? 1 : 0),
-          }));
+
+          // v7→v8: добавить type, position, color, взять из MAP_LOCATIONS
+          persisted.profile.planets = (persisted.profile.planets ?? []).map((p: any) => {
+            const loc = MAP_LOCATIONS.find((l) => l.id === p.id);
+            return {
+              ...p,
+              stationLevel: p.stationLevel ?? (p.id === 'planet_home' ? 1 : 0),
+              type: p.type ?? loc?.type ?? 'planet',
+              position: p.position ?? loc?.position ?? { x: 0, z: 0 },
+              color: p.color ?? loc?.color ?? 0x94a3b8,
+            };
+          });
+
+          // v7→v8: добавить новые локации, если их нет
+          const existingIds = new Set(persisted.profile.planets.map((p: any) => p.id));
+          for (const loc of MAP_LOCATIONS) {
+            if (!existingIds.has(loc.id)) {
+              persisted.profile.planets.push({
+                id: loc.id,
+                name: loc.name,
+                description: loc.description,
+                distance: loc.distance,
+                unlocked: false,
+                botDefeated: false,
+                colonyOwned: false,
+                colonyIncomePerHour: loc.colonyIncomePerHour,
+                botDifficulty: loc.botDifficulty,
+                stationLevel: 0,
+                type: loc.type,
+                position: loc.position,
+                color: loc.color,
+              });
+            }
+          }
+
           if (!persisted.profile.heroes) {
             persisted.profile.heroes = HERO_DEFS.map((h) => ({
               heroId: h.id,
@@ -542,7 +665,7 @@ export const useProfileStore = create<ProfileStore>()(
             ...d,
             heroId: d.heroId ?? 'hero_novice',
           }));
-          // v7: убедиться, что все корабли корректные + стартовый на месте
+
           persisted.profile.ships = (persisted.profile.ships ?? []).map((s: any) => ({
             ...s,
             upgradeLevel: s.upgradeLevel ?? 0,
@@ -558,6 +681,17 @@ export const useProfileStore = create<ProfileStore>()(
           }
           if (!persisted.profile.activeShipId) {
             persisted.profile.activeShipId = persisted.profile.ships[0]?.id ?? 'ship_scout';
+          }
+
+          // v8: обновить activeFlight — добавить path/currentCheckpointIdx/status
+          if (persisted.profile.activeFlight) {
+            const f = persisted.profile.activeFlight;
+            if (!f.path) {
+              f.path = [];
+              f.currentCheckpointIdx = f.path.length;
+              f.status = 'done';
+              f.lastEventResult = null;
+            }
           }
         }
         return persisted;

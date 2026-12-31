@@ -13,6 +13,7 @@ import type {
   ShipDef,
 } from './types';
 import { DECK_MAX_SIZE, DECK_SIZE } from './types';
+import { MAP_LOCATIONS } from './map-config';
 
 export const CARD_DEFS: Record<string, CardDef> = {
   scout_drone: {
@@ -449,13 +450,12 @@ export const HERO_DEFS: HeroDef[] = [
   },
 ];
 
-/** Каталог кораблей */
 export const SHIP_DEFS: ShipDef[] = [
   {
     id: 'ship_scout',
     name: 'Скаут «Первопроходец»',
     description: 'Лёгкий разведчик. Дёшев в топливе, но слабый бонус к базе.',
-    buyPrice: 0, // стартовый, бесплатный
+    buyPrice: 0,
     baseStats: {
       fuelEfficiency: 1.0,
       baseBonusHp: 0,
@@ -578,7 +578,6 @@ export function makeDefaultDeckForHero(
   };
 }
 
-/** Создать Ship из ShipDef (для покупки или старта) */
 export function makeShipFromDef(def: ShipDef): Ship {
   return {
     id: def.id,
@@ -595,57 +594,26 @@ export function makeStarterShip(): Ship {
   return makeShipFromDef(def);
 }
 
+/**
+ * Стартовые планеты — из MAP_LOCATIONS.
+ * planet_home — открыта, колония, станция 1 уровня. Остальные — закрыты.
+ */
 export function makeStarterPlanets(): Planet[] {
-  return [
-    {
-      id: 'planet_home',
-      name: 'Домашняя колония',
-      description: 'Родной мир. Тут всё началось.',
-      distance: 0,
-      unlocked: true,
-      botDefeated: true,
-      colonyOwned: true,
-      colonyIncomePerHour: 10,
-      botDifficulty: 'easy',
-      stationLevel: 1,
-    },
-    {
-      id: 'planet_kepler',
-      name: 'Кеплер-442b',
-      description: 'Пустынный мир с ценными рудами.',
-      distance: 10,
-      unlocked: false,
-      botDefeated: false,
-      colonyOwned: false,
-      colonyIncomePerHour: 25,
-      botDifficulty: 'normal',
-      stationLevel: 0,
-    },
-    {
-      id: 'planet_tycho',
-      name: 'Тихо-9',
-      description: 'Ледяная станция, забытая корпорацией.',
-      distance: 25,
-      unlocked: false,
-      botDefeated: false,
-      colonyOwned: false,
-      colonyIncomePerHour: 50,
-      botDifficulty: 'hard',
-      stationLevel: 0,
-    },
-    {
-      id: 'planet_vela',
-      name: 'Вела-X',
-      description: 'Радиоактивные пустоши. Только для отчаянных.',
-      distance: 50,
-      unlocked: false,
-      botDefeated: false,
-      colonyOwned: false,
-      colonyIncomePerHour: 100,
-      botDifficulty: 'hard',
-      stationLevel: 0,
-    },
-  ];
+  return MAP_LOCATIONS.map((loc) => ({
+    id: loc.id,
+    name: loc.name,
+    description: loc.description,
+    distance: loc.distance,
+    unlocked: loc.id === 'planet_home',
+    botDefeated: loc.id === 'planet_home',
+    colonyOwned: loc.id === 'planet_home',
+    colonyIncomePerHour: loc.colonyIncomePerHour,
+    botDifficulty: loc.botDifficulty,
+    stationLevel: loc.id === 'planet_home' ? 1 : 0,
+    type: loc.type,
+    position: loc.position,
+    color: loc.color,
+  }));
 }
 
 export function makeStarterHeroes(): HeroState[] {
@@ -675,7 +643,7 @@ export function makeStarterProfile(): PlayerProfile {
     activeShipId: 'ship_scout',
     planets: makeStarterPlanets(),
     currentPlanetId: 'planet_home',
-    version: '0.1.9',
+    version: '0.2.0',
     activeFlight: null,
     colonies: [],
     heroes: makeStarterHeroes(),

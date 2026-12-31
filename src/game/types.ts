@@ -1,4 +1,4 @@
-// src/game/types.ts (полный файл)
+// src/game/types.ts
 
 export type Resources = {
   credits: number;
@@ -91,22 +91,21 @@ export type Ship = {
   upgradeLevel: number;
 };
 
-/** Описание корабля в каталоге (SHIP_DEFS) */
 export type ShipDef = {
   id: string;
   name: string;
   description: string;
-  /** Стоимость покупки в кредитах (0 — стартовый, бесплатный) */
   buyPrice: number;
-  /** Стартовые статы (при покупке) */
   baseStats: {
     fuelEfficiency: number;
     baseBonusHp: number;
     deckReserve: number;
   };
-  /** Категория (для отображения) */
   tier: 'starter' | 'medium' | 'heavy';
 };
+
+/** Тип точки на карте */
+export type LocationType = 'planet' | 'station';
 
 export type Planet = {
   id: string;
@@ -119,13 +118,53 @@ export type Planet = {
   colonyIncomePerHour: number;
   botDifficulty: 'easy' | 'normal' | 'hard';
   stationLevel: number;
+  /** Тип локации: планета (враги) или станция (мирная) */
+  type: LocationType;
+  /** Позиция на 3D-сцене (x, z) — для визуала */
+  position: { x: number; z: number };
+  /** Цвет планеты (hex) */
+  color: number;
 };
 
+/** Тип чекпоинта на транзитном пути */
+export type CheckpointKind = 'enemy' | 'friendly';
+
+/** Тип события на чекпоинте */
+export type EventKind =
+  | 'race'
+  | 'battle'
+  | 'negotiation'
+  | 'trade'
+  | 'defend'
+  | 'escort';
+
+/** Чекпоинт транзитного пути */
+export type PathCheckpoint = {
+  id: string;
+  /** Тип точки: враги или мирная */
+  kind: CheckpointKind;
+  /** Конкретное событие */
+  event: EventKind;
+  /** Позиция на 3D-сцене (между текущей и целевой планетой) */
+  position: { x: number; z: number };
+  /** Пройден ли чекпоинт */
+  passed: boolean;
+};
+
+/** Состояние полёта */
 export type Flight = {
   planetId: string;
   startedAt: number;
   arrivesAt: number;
   fuelSpent: number;
+  /** Транзитный путь: чекпоинты */
+  path: PathCheckpoint[];
+  /** Индекс текущего чекпоинта (0..path.length). path.length = финиш */
+  currentCheckpointIdx: number;
+  /** Статус: 'flying' — летит к чекпоинту, 'at_checkpoint' — ждёт решения, 'done' — прилетел */
+  status: 'flying' | 'at_checkpoint' | 'done';
+  /** Результат последнего события (если было) */
+  lastEventResult?: 'win' | 'lose' | 'skipped' | null;
 };
 
 export type ColonyState = {
@@ -266,3 +305,8 @@ export const SHIP_UPGRADE_STEP = 3;
 export const MAX_SHIP_LEVEL = 3;
 
 export const HERO_UNLOCK_COUNT = 5;
+
+/** Чекпоинт: сколько дистанции на один чекпоинт */
+export const CHECKPOINT_DISTANCE = 10;
+/** Максимум чекпоинтов на один полёт */
+export const MAX_CHECKPOINTS = 4;
