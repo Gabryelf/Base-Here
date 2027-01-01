@@ -1,10 +1,13 @@
 // src/components/battle/battle-header.tsx
-import { StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Button } from '@/components/ui/button';
 import { ThemedText } from '@/components/themed-text';
+import { Button } from '@/components/ui/button';
+import { Sheet } from '@/components/ui/sheet';
 import { BattleBaseBar } from './battle-base-bar';
-import { Spacing } from '@/constants/theme';
+import { Icon } from '@/components/ui/icon';
+import { Spacing, Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 type Props = {
@@ -12,8 +15,10 @@ type Props = {
   enemyHp: number;
   enemyMaxHp: number;
   base: number[];
+  phase: 'player_turn' | 'enemy_turn' | 'finished';
   onOpenLog: () => void;
   onSurrender: () => void;
+  onEndTurn: () => void;
 };
 
 export function BattleHeader({
@@ -21,11 +26,15 @@ export function BattleHeader({
   enemyHp,
   enemyMaxHp,
   base,
+  phase,
   onOpenLog,
   onSurrender,
+  onEndTurn,
 }: Props) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const [showMenu, setShowMenu] = useState(false);
+
   return (
     <View
       style={[
@@ -46,10 +55,77 @@ export function BattleHeader({
             База: {enemyHp}/{enemyMaxHp}
           </ThemedText>
         </View>
-        <Button key="log-btn" label="Лог" variant="secondary" onPress={onOpenLog} />
-        <Button key="surrender-btn" label="Сдаться" variant="ghost" onPress={onSurrender} />
+
+        {/* Закончить ход — иконка */}
+        <Pressable
+          onPress={onEndTurn}
+          disabled={phase !== 'player_turn'}
+          style={[
+            styles.iconBtn,
+            {
+              backgroundColor: phase === 'player_turn' ? theme.accent : theme.backgroundSelected,
+              borderColor: theme.border,
+              opacity: phase === 'player_turn' ? 1 : 0.4,
+            },
+          ]}
+          hitSlop={6}
+        >
+          <Icon
+            name="end_turn"
+            size={18}
+            color={phase === 'player_turn' ? theme.accentText : theme.textSecondary}
+          />
+        </Pressable>
+
+        {/* Настройки — модалка с логом и сдачей */}
+        <Pressable
+          onPress={() => setShowMenu(true)}
+          style={[
+            styles.iconBtn,
+            { backgroundColor: theme.backgroundSelected, borderColor: theme.border },
+          ]}
+          hitSlop={6}
+        >
+          <Icon name="settings" size={18} color={theme.text} />
+        </Pressable>
       </View>
+
       <BattleBaseBar base={base} />
+
+      <Sheet visible={showMenu} onClose={() => setShowMenu(false)} centered>
+        <View style={{ padding: Spacing.four, gap: Spacing.three }}>
+          <ThemedText key="menu-title" type="subtitle">
+            Меню боя
+          </ThemedText>
+          <View style={{ flexDirection: 'row', gap: Spacing.two }}>
+            <Button
+              key="menu-log"
+              label="Лог боя"
+              onPress={() => {
+                setShowMenu(false);
+                onOpenLog();
+              }}
+              style={{ flex: 1 }}
+            />
+            <Button
+              key="menu-surrender"
+              label="Сдаться"
+              variant="secondary"
+              onPress={() => {
+                setShowMenu(false);
+                onSurrender();
+              }}
+              style={{ flex: 1 }}
+            />
+          </View>
+          <Button
+            key="menu-close"
+            label="Закрыть"
+            variant="ghost"
+            onPress={() => setShowMenu(false)}
+          />
+        </View>
+      </Sheet>
     </View>
   );
 }
@@ -65,5 +141,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
+  },
+  iconBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

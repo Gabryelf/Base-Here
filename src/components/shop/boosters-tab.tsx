@@ -1,7 +1,7 @@
 // src/components/shop/boosters-tab.tsx
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
 import { Image } from 'expo-image';
-import { Pressable, StyleSheet, View } from 'react-native';
 import { Panel } from '@/components/ui/panel';
 import { Button } from '@/components/ui/button';
 import { ThemedText } from '@/components/themed-text';
@@ -12,12 +12,7 @@ import type { BoosterRarity } from '@/game/types';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
-const BOOSTER_EMOJI: Record<string, string> = {
-  common: '📦',
-  rare: '💎',
-  epic: '✨',
-};
-
+const BOOSTER_EMOJI: Record<string, string> = { common: '📦', rare: '💎', epic: '✨' };
 const BOOSTER_COLOR: Record<string, string> = {
   common: '#94a3b8',
   rare: '#3b82f6',
@@ -37,6 +32,39 @@ export function BoostersTab() {
     id: number;
   } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+
+  const shift = useRef(new Animated.Value(0)).current;
+
+  function animateShift(direction: number, onDone: () => void) {
+    Animated.timing(shift, {
+      toValue: direction * 120,
+      duration: 160,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false,
+    }).start(() => {
+      onDone();
+      shift.setValue(-direction * 120);
+      Animated.timing(shift, {
+        toValue: 0,
+        duration: 180,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: false,
+      }).start();
+    });
+  }
+
+  function prev() {
+    animateShift(-1, () => {
+      setCurrentIdx((i) => (i - 1 + BOOSTER_DEFS.length) % BOOSTER_DEFS.length);
+      setMessage(null);
+    });
+  }
+  function next() {
+    animateShift(1, () => {
+      setCurrentIdx((i) => (i + 1) % BOOSTER_DEFS.length);
+      setMessage(null);
+    });
+  }
 
   function buyBooster(id: BoosterRarity) {
     const res = openBooster(id);
@@ -58,15 +86,6 @@ export function BoostersTab() {
   const prevIcon = getBoosterIcon(prevBooster.id);
   const nextIcon = getBoosterIcon(nextBooster.id);
 
-  function prev() {
-    setCurrentIdx((i) => (i - 1 + BOOSTER_DEFS.length) % BOOSTER_DEFS.length);
-    setMessage(null);
-  }
-  function next() {
-    setCurrentIdx((i) => (i + 1) % BOOSTER_DEFS.length);
-    setMessage(null);
-  }
-
   return (
     <>
       <Panel>
@@ -86,7 +105,6 @@ export function BoostersTab() {
         </Panel>
       ) : null}
 
-      {/* 3 карты: prev (маленькая), current (большая), next (маленькая) */}
       <View style={styles.carousel}>
         <Pressable
           onPress={prev}
@@ -95,8 +113,7 @@ export function BoostersTab() {
           <ThemedText type="subtitle">‹</ThemedText>
         </Pressable>
 
-        <View style={styles.cardsRow}>
-          {/* Левая (маленькая) */}
+        <Animated.View style={[styles.cardsRow, { transform: [{ translateX: shift }] }]}>
           <View style={[styles.smallCard, { borderColor: BOOSTER_COLOR[prevBooster.id] ?? theme.border, opacity: 0.6 }]}>
             {prevIcon ? (
               <Image source={prevIcon} style={styles.smallIcon} contentFit="contain" />
@@ -107,13 +124,7 @@ export function BoostersTab() {
             )}
           </View>
 
-          {/* Центральная (большая) */}
-          <View
-            style={[
-              styles.bigCard,
-              { backgroundColor: currentColor + '22', borderColor: currentColor },
-            ]}
-          >
+          <View style={[styles.bigCard, { backgroundColor: currentColor + '22', borderColor: currentColor }]}>
             {currentIcon ? (
               <Image source={currentIcon} style={styles.bigIcon} contentFit="contain" />
             ) : (
@@ -129,7 +140,6 @@ export function BoostersTab() {
             </ThemedText>
           </View>
 
-          {/* Правая (маленькая) */}
           <View style={[styles.smallCard, { borderColor: BOOSTER_COLOR[nextBooster.id] ?? theme.border, opacity: 0.6 }]}>
             {nextIcon ? (
               <Image source={nextIcon} style={styles.smallIcon} contentFit="contain" />
@@ -139,7 +149,7 @@ export function BoostersTab() {
               </ThemedText>
             )}
           </View>
-        </View>
+        </Animated.View>
 
         <Pressable
           onPress={next}
@@ -149,7 +159,6 @@ export function BoostersTab() {
         </Pressable>
       </View>
 
-      {/* Кнопка «Открыть» */}
       <Button
         key={`b-buy-${current.id}-${canAfford ? 'on' : 'off'}`}
         label={canAfford ? `Открыть (◈ ${current.price})` : `Не хватает (нужно ${current.price})`}
@@ -157,7 +166,6 @@ export function BoostersTab() {
         onPress={() => buyBooster(current.id)}
       />
 
-      {/* Результат открытия */}
       {openedBooster && (
         <Panel style={{ gap: Spacing.two }}>
           <ThemedText key={`opened-title-${openedBooster.id}`} type="smallBold">
@@ -218,10 +226,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  smallIcon: {
-    width: 40,
-    height: 40,
-  },
+  smallIcon: { width: 40, height: 40 },
   bigCard: {
     width: 150,
     height: 190,
@@ -232,10 +237,7 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
     padding: Spacing.two,
   },
-  bigIcon: {
-    width: 80,
-    height: 80,
-  },
+  bigIcon: { width: 80, height: 80 },
   rewardRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',

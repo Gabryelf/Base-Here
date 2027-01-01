@@ -120,10 +120,10 @@ export function useBattle() {
   }, [damagePopup, popupOpacity, popupScale]);
 
   useEffect(() => {
-    if (!attackLine) return;
-    const t = setTimeout(() => setAttackLine(null), 1200);
+    if (!castFx) return;
+    const t = setTimeout(() => setCastFx(null), 600);
     return () => clearTimeout(t);
-  }, [attackLine]);
+  }, [castFx]);
 
   function showDamagePopup(
     side: 'player' | 'enemy',

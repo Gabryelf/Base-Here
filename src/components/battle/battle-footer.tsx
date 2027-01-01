@@ -1,7 +1,6 @@
 // src/components/battle/battle-footer.tsx
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Button } from '@/components/ui/button';
 import { ThemedText } from '@/components/themed-text';
 import { BattleBaseBar } from './battle-base-bar';
 import { BattleHand } from './battle-hand';
@@ -19,7 +18,6 @@ type Props = {
   base: number[];
   phase: 'player_turn' | 'enemy_turn' | 'finished';
   onCardPress: (id: string) => void;
-  onEndTurn: () => void;
 };
 
 export function BattleFooter({
@@ -32,7 +30,6 @@ export function BattleFooter({
   base,
   phase,
   onCardPress,
-  onEndTurn,
 }: Props) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -47,7 +44,6 @@ export function BattleFooter({
         },
       ]}
     >
-      {/* Внутренний контейнер: ограничен 520px, центрирован, паддинги как у main */}
       <View style={styles.footerInner}>
         <BattleHand
           hand={hand}
@@ -56,24 +52,11 @@ export function BattleFooter({
           canCast={canCast}
           onPress={onCardPress}
         />
-        <View style={styles.footerRow}>
-          <View style={{ flex: 1 }}>
-            <ThemedText
-              key={`player-hp-${playerHp}`}
-              type="caption"
-              themeColor="textSecondary"
-            >
-              База игрока: {playerHp}/{playerMaxHp}
-            </ThemedText>
-            {/* fill: true — растягивается на ширину footerInner (520 − 2×8 = 504), совпадает с сеткой поля */}
-            <BattleBaseBar base={base} fill />
-          </View>
-          <Button
-            key={`end-turn-${phase}`}
-            label={phase === 'player_turn' ? 'Закончить ход' : 'Ход врага…'}
-            onPress={onEndTurn}
-            disabled={phase !== 'player_turn'}
-          />
+        <View style={{ flex: 1 }}>
+          <ThemedText key={`player-hp-${playerHp}`} type="caption" themeColor="textSecondary">
+            База игрока: {playerHp}/{playerMaxHp}
+          </ThemedText>
+          <BattleBaseBar base={base} fill />
         </View>
       </View>
     </View>
@@ -90,11 +73,6 @@ const styles = StyleSheet.create({
     maxWidth: 520,
     alignSelf: 'center',
     paddingHorizontal: Spacing.two,
-    gap: Spacing.two,
-  },
-  footerRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
     gap: Spacing.two,
   },
 });

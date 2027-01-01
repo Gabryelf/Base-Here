@@ -1,7 +1,7 @@
 // src/components/map/map-scene-3d.tsx
 import { GLView, type ExpoWebGLRenderingContext } from 'expo-gl';
-import { useEffect, useRef } from 'react';
-import { StyleSheet, View, type GestureResponderEvent } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { StyleSheet, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 import * as THREE from 'three';
 import type { Flight, Planet } from '@/game/types';
 
@@ -14,6 +14,7 @@ type Props = {
   onRotationChange?: (angle: number) => void;
   onPlanetPress?: (planetId: string) => void;
   fromPlanetPosition?: { x: number; z: number };
+  /** Минимальный размер (fallback). Реальный — из onLayout */
   size?: number;
 };
 
@@ -26,7 +27,7 @@ export function MapScene3D({
   onRotationChange,
   onPlanetPress,
   fromPlanetPosition,
-  size = 340,
+  size = 300,
 }: Props) {
   const sceneRef = useRef<THREE.Scene | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
@@ -44,14 +45,10 @@ export function MapScene3D({
   const fromPosRef = useRef<{ x: number; z: number } | undefined>(undefined);
   const flightRef = useRef<Flight | null>(null);
   const planetsRef = useRef<Planet[]>(planets);
+  const sizeRef = useRef(size);
+  const dragRef = useRef({ startX: 0, startY: 0, lastX: 0, moved: false });
 
-  // Drag state
-  const dragRef = useRef({
-    startX: 0,
-    startY: 0,
-    lastX: 0,
-    moved: false,
-  });
+  const [layoutSize, setLayoutSize] = useState(size);
 
   useEffect(() => {
     rotationRef.current = rotationAngle;
@@ -68,6 +65,16 @@ export function MapScene3D({
   useEffect(() => {
     planetsRef.current = planets;
   }, [planets]);
+  useEffect(() => {
+    sizeRef.current = layoutSize;
+  }, [layoutSize]);
+
+  function handleLayout(e: LayoutChangeEvent) {
+    const w = e.nativeEvent.layout.width;
+    if (w > 0 && Math.abs(w - layoutSize) > 2) {
+      setLayoutSize(w);
+    }
+  }
 
   const onContextCreate = (gl: ExpoWebGLRenderingContext) => {
     if (readyRef.current) return;
@@ -331,7 +338,6 @@ export function MapScene3D({
     };
   }, [flight, planets]);
 
-  // ── Управление: drag + tap ──
   function onGrant(e: GestureResponderEvent) {
     dragRef.current = {
       startX: e.nativeEvent.pageX,
@@ -347,17 +353,13 @@ export function MapScene3D({
     }
     dragRef.current.lastX = e.nativeEvent.pageX;
     if (dragRef.current.moved) {
-      // Вращение — через пропс
       const newAngle = rotationRef.current + dx * 0.01;
       rotationRef.current = newAngle;
       onRotationChange?.(newAngle);
     }
   }
   function onRelease(e: GestureResponderEvent) {
-    if (!dragRef.current.moved) {
-      // Это тап — Raycaster
-      handleTap(e);
-    }
+    if (!dragRef.current.moved) handleTap(e);
   }
 
   function handleTap(e: GestureResponderEvent) {
@@ -366,10 +368,10 @@ export function MapScene3D({
     if (!camera) return;
 
     const { locationX, locationY } = e.nativeEvent;
-    const width = size;
-    const height = size;
-    const ndcX = (locationX / width) * 2 - 1;
-    const ndcY = -((locationY / height) * 2 - 1);
+    const w = sizeRef.current;
+    const h = sizeRef.current;
+    const ndcX = (locationX / w) * 2 - 1;
+    const ndcY = -((locationY / h) * 2 - 1);
 
     const raycaster = new THREE.Raycaster();
     raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
@@ -384,15 +386,16 @@ export function MapScene3D({
   }
 
   return (
-    <View
-      style={[styles.wrap, { width: size, height: size }]}
-      onStartShouldSetResponder={() => true}
-      onResponderGrant={onGrant}
-      onResponderMove={onMove}
-      onResponderRelease={onRelease}
-      onResponderTerminate={onRelease}
-    >
+    <View style={styles.wrap} onLayout={handleLayout}>
       <GLView style={StyleSheet.absoluteFill} onContextCreate={onContextCreate} />
+      <View
+        style={StyleSheet.absoluteFill}
+        onStartShouldSetResponder={() => true}
+        onResponderGrant={onGrant}
+        onResponderMove={onMove}
+        onResponderRelease={onRelease}
+        onResponderTerminate={onRelease}
+      />
     </View>
   );
 }
@@ -423,8 +426,9 @@ function computeShipSegment(
 
 const styles = StyleSheet.create({
   wrap: {
-    borderRadius: 16,
+    flex: 1,
     overflow: 'hidden',
     backgroundColor: '#04060f',
+    borderRadius: 12,
   },
 });

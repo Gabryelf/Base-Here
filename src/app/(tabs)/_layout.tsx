@@ -41,9 +41,7 @@ export default function TabsLayout() {
           borderTopColor: '#1f2937',
           borderTopWidth: 1,
         },
-        tabBarLabelStyle: {
-          fontSize: 9,
-        },
+        tabBarLabelStyle: { fontSize: 9 },
       }}
     >
       <Tabs.Screen
@@ -51,19 +49,11 @@ export default function TabsLayout() {
         options={{
           title: 'Коллекция',
           tabBarLabel: ({ focused, color }) => (
-            <ThemedText
-              style={{
-                fontSize: 9,
-                color,
-                fontWeight: focused ? '700' : '500',
-              }}
-            >
+            <ThemedText style={{ fontSize: 9, color, fontWeight: focused ? '700' : '500' }}>
               Коллекция
             </ThemedText>
           ),
-          tabBarIcon: ({ focused }) => (
-            <TabIcon focused={focused} glyph="🃏" tabKey="collection" />
-          ),
+          tabBarIcon: ({ focused }) => <TabIcon focused={focused} glyph="🃏" tabKey="collection" />,
         }}
       />
       <Tabs.Screen
@@ -71,19 +61,11 @@ export default function TabsLayout() {
         options={{
           title: 'Колоды',
           tabBarLabel: ({ focused, color }) => (
-            <ThemedText
-              style={{
-                fontSize: 9,
-                color,
-                fontWeight: focused ? '700' : '500',
-              }}
-            >
+            <ThemedText style={{ fontSize: 9, color, fontWeight: focused ? '700' : '500' }}>
               Колоды
             </ThemedText>
           ),
-          tabBarIcon: ({ focused }) => (
-            <TabIcon focused={focused} glyph="📚" tabKey="decks" />
-          ),
+          tabBarIcon: ({ focused }) => <TabIcon focused={focused} glyph="📚" tabKey="decks" />,
         }}
       />
       <Tabs.Screen
@@ -91,19 +73,11 @@ export default function TabsLayout() {
         options={{
           title: 'Флот',
           tabBarLabel: ({ focused, color }) => (
-            <ThemedText
-              style={{
-                fontSize: 9,
-                color,
-                fontWeight: focused ? '700' : '500',
-              }}
-            >
+            <ThemedText style={{ fontSize: 9, color, fontWeight: focused ? '700' : '500' }}>
               Флот
             </ThemedText>
           ),
-          tabBarIcon: ({ focused }) => (
-            <TabIcon focused={focused} glyph="🚀" tabKey="fleet" />
-          ),
+          tabBarIcon: ({ focused }) => <TabIcon focused={focused} glyph="🚀" tabKey="fleet" />,
         }}
       />
       <Tabs.Screen
@@ -111,19 +85,11 @@ export default function TabsLayout() {
         options={{
           title: 'Карта',
           tabBarLabel: ({ focused, color }) => (
-            <ThemedText
-              style={{
-                fontSize: 9,
-                color,
-                fontWeight: focused ? '700' : '500',
-              }}
-            >
+            <ThemedText style={{ fontSize: 9, color, fontWeight: focused ? '700' : '500' }}>
               Карта
             </ThemedText>
           ),
-          tabBarIcon: ({ focused }) => (
-            <TabIcon focused={focused} glyph="🗺" tabKey="map" />
-          ),
+          tabBarIcon: ({ focused }) => <TabIcon focused={focused} glyph="🗺" tabKey="map" />,
         }}
       />
       <Tabs.Screen
@@ -131,19 +97,11 @@ export default function TabsLayout() {
         options={{
           title: 'Магазин',
           tabBarLabel: ({ focused, color }) => (
-            <ThemedText
-              style={{
-                fontSize: 9,
-                color,
-                fontWeight: focused ? '700' : '500',
-              }}
-            >
+            <ThemedText style={{ fontSize: 9, color, fontWeight: focused ? '700' : '500' }}>
               Магазин
             </ThemedText>
           ),
-          tabBarIcon: ({ focused }) => (
-            <TabIcon focused={focused} glyph="🛒" tabKey="shop" />
-          ),
+          tabBarIcon: ({ focused }) => <TabIcon focused={focused} glyph="🛒" tabKey="shop" />,
         }}
       />
     </Tabs>

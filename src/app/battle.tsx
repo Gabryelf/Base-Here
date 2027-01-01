@@ -83,8 +83,10 @@ export default function BattleScreen() {
         enemyHp={b.enemyHp}
         enemyMaxHp={b.enemyMaxHp}
         base={b.battle.enemyBase}
+        phase={b.battle.phase}
         onOpenLog={b.openLog}
         onSurrender={b.goLobby}
+        onEndTurn={b.endTurn}
       />
 
       {enemyBasePopup && (
@@ -160,7 +162,6 @@ export default function BattleScreen() {
             />
           </View>
 
-          {/* Линия атаки — поверх обоих полей */}
           <AttackLineOverlay line={b.attackLine} />
         </View>
       </View>
@@ -175,7 +176,6 @@ export default function BattleScreen() {
         base={b.battle.playerBase}
         phase={b.battle.phase}
         onCardPress={b.selectCard}
-        onEndTurn={b.endTurn}
       />
 
       {playerBasePopup && (
@@ -247,10 +247,7 @@ export default function BattleScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  mainOuter: {
-    flex: 1,
-    alignItems: 'center',
-  },
+  mainOuter: { flex: 1, alignItems: 'center' },
   main: {
     flex: 1,
     width: '100%',
@@ -260,13 +257,8 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
     position: 'relative',
   },
-  divider: {
-    alignItems: 'center',
-  },
-  fieldBlock: {
-    flex: 1,
-    minHeight: 0,
-  },
+  divider: { alignItems: 'center' },
+  fieldBlock: { flex: 1, minHeight: 0 },
   basePopup: {
     position: 'absolute',
     paddingHorizontal: 8,

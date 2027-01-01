@@ -1,7 +1,9 @@
 // src/components/battle/battle-hand.tsx
+import { Image } from 'expo-image';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { CARD_DEFS } from '@/game/starter-data';
+import { getCardIcon } from '@/game/card-icons';
 import type { CardInstance } from '@/game/types';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -14,6 +16,13 @@ type Props = {
   onPress: (id: string) => void;
 };
 
+const RARITY_COLOR: Record<string, string> = {
+  legendary: '#ffb300',
+  epic: '#a855f7',
+  rare: '#3b82f6',
+  common: '#94a3b8',
+};
+
 export function BattleHand({ hand, collection, selected, canCast, onPress }: Props) {
   const theme = useTheme();
   return (
@@ -22,6 +31,8 @@ export function BattleHand({ hand, collection, selected, canCast, onPress }: Pro
         const inst = collection.find((c) => c.instanceId === id);
         const def = inst ? CARD_DEFS[inst.defId] : undefined;
         if (!def) return null;
+        const color = RARITY_COLOR[def.rarity] ?? theme.accent;
+        const iconSource = getCardIcon(def.id);
         const isSelected = selected === id;
         return (
           <Pressable
@@ -31,31 +42,43 @@ export function BattleHand({ hand, collection, selected, canCast, onPress }: Pro
             style={[
               styles.handCard,
               {
-                backgroundColor: isSelected ? theme.accent : theme.background,
-                borderColor: isSelected ? theme.accentText : theme.border,
+                backgroundColor: isSelected ? theme.accent : theme.backgroundElement,
+                borderColor: isSelected ? theme.accentText : color,
                 opacity: canCast ? 1 : 0.5,
               },
             ]}
           >
+            <View style={[styles.iconWrap, { backgroundColor: color + '22' }]}>
+              {iconSource ? (
+                <Image source={iconSource} style={styles.icon} contentFit="contain" />
+              ) : (
+                <View style={[styles.fallbackCircle, { backgroundColor: color }]}>
+                  <ThemedText type="caption" style={{ color: '#fff', fontWeight: '700' }}>
+                    {def.name.charAt(0).toUpperCase()}
+                  </ThemedText>
+                </View>
+              )}
+            </View>
             <ThemedText
-              key={`hand-name-${id}-${idx}`}
               type="caption"
               style={{
+                fontSize: 9,
                 color: isSelected ? theme.accentText : theme.text,
                 fontWeight: '700',
                 textAlign: 'center',
               }}
-              numberOfLines={2}
+              numberOfLines={1}
             >
               {def.name}
             </ThemedText>
-            <ThemedText
-              key={`hand-stats-${id}-${idx}`}
-              type="caption"
-              style={{ color: isSelected ? theme.accentText : theme.textSecondary }}
-            >
-              ⚔{def.attack} ♥{def.health}
-            </ThemedText>
+            <View style={{ flexDirection: 'row', gap: 3 }}>
+              <ThemedText type="caption" style={{ fontSize: 9, color: theme.danger, fontWeight: '700' }}>
+                ⚔{def.attack}
+              </ThemedText>
+              <ThemedText type="caption" style={{ fontSize: 9, color: theme.success, fontWeight: '700' }}>
+                ♥{def.health}
+              </ThemedText>
+            </View>
           </Pressable>
         );
       })}
@@ -76,13 +99,29 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   handCard: {
-    width: 96,
-    height: 68,
-    padding: Spacing.one,
+    width: 88,
+    height: 72,
+    padding: 2,
     borderRadius: Radius.md,
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 2,
+    gap: 1,
+  },
+  iconWrap: {
+    width: 32,
+    height: 32,
+    borderRadius: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  icon: { width: '90%', height: '90%' },
+  fallbackCircle: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

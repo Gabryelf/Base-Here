@@ -121,93 +121,92 @@ export default function MapScreen() {
   const fuelRefund = activeFlight ? Math.floor(activeFlight.fuelSpent * 0.5) : 0;
 
   return (
-    <ScreenShell noScroll onInfoPress={() => setShowInfo(true)}>
-      {/* 3D-сцена — растянута на всю ширину, flex: 1 */}
-      <View style={styles.sceneWrap}>
-        <MapScene3D
-          planets={planets}
-          currentPlanetId={currentId}
-          flight={activeFlight}
-          shipProgress={shipProgress}
-          rotationAngle={rotationAngle}
-          onRotationChange={setRotationAngle}
-          fromPlanetPosition={fromPlanetPosition}
-          onPlanetPress={(planetId) => {
-            const p = planets.find((x) => x.id === planetId);
-            if (p) setSelected(p);
-          }}
-          size={Math.min(420, 100)}
-        />
-      </View>
-
-      {/* Полёт — компактно */}
-      {activeFlight && flyingTo && (
-        <Panel style={{ gap: Spacing.one }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <ThemedText type="smallBold" numberOfLines={1} style={{ flex: 1 }}>
-              ✈ {flyingTo.name}
-            </ThemedText>
-            <ThemedText type="caption" themeColor="textSecondary">
-              {checkpointLabel}
-            </ThemedText>
-          </View>
-          <ProgressBar progress={flightProgress} color={theme.accent} />
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <ThemedText type="caption" themeColor="textSecondary">
-              {Math.round(flightProgress * 100)}% · ⛽ {activeFlight.fuelSpent}
-            </ThemedText>
-            <Pressable onPress={() => cancelFlight()}>
-              <ThemedText type="caption" style={{ color: theme.danger, fontWeight: '700' }}>
-                Отмена (⛽ {fuelRefund})
-              </ThemedText>
-            </Pressable>
-          </View>
-        </Panel>
-      )}
-
-      {/* Карточки планет — фиксированная высота */}
-      <View style={styles.cardsWrap}>
-        <Pressable
-          onPress={() => setPageIdx((i) => Math.max(0, i - 1))}
-          disabled={!canPrev}
-          style={[
-            styles.arrowBtn,
-            {
-              backgroundColor: theme.backgroundSelected,
-              borderColor: theme.border,
-              opacity: canPrev ? 1 : 0.3,
-            },
-          ]}
-        >
-          <ThemedText type="subtitle">‹</ThemedText>
-        </Pressable>
-
-        <View style={{ flex: 1, flexDirection: 'row', gap: Spacing.two }}>
-          {visiblePlanets.map((p) => (
-            <PlanetCard
-              key={p.id}
-              planet={p}
-              isCurrent={p.id === currentId}
-              isFlyingTo={activeFlight?.planetId === p.id}
-              onPress={() => setSelected(p)}
-            />
-          ))}
+    <ScreenShell noScroll onInfoPress={() => setShowInfo(true)} tabKey="map">
+      <View style={{ flex: 1, gap: Spacing.two }}>
+        {/* Адаптивная 3D-сцена — растянута на всё доступное место */}
+        <View style={styles.sceneWrap}>
+          <MapScene3D
+            planets={planets}
+            currentPlanetId={currentId}
+            flight={activeFlight}
+            shipProgress={shipProgress}
+            rotationAngle={rotationAngle}
+            onRotationChange={setRotationAngle}
+            fromPlanetPosition={fromPlanetPosition}
+            onPlanetPress={(planetId) => {
+              const p = planets.find((x) => x.id === planetId);
+              if (p) setSelected(p);
+            }}
+          />
         </View>
 
-        <Pressable
-          onPress={() => setPageIdx((i) => Math.min(Math.max(0, planets.length - 3), i + 1))}
-          disabled={!canNext}
-          style={[
-            styles.arrowBtn,
-            {
-              backgroundColor: theme.backgroundSelected,
-              borderColor: theme.border,
-              opacity: canNext ? 1 : 0.3,
-            },
-          ]}
-        >
-          <ThemedText type="subtitle">›</ThemedText>
-        </Pressable>
+        {activeFlight && flyingTo && (
+          <Panel style={{ gap: Spacing.one }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+              <ThemedText type="smallBold" numberOfLines={1} style={{ flex: 1 }}>
+                ✈ {flyingTo.name}
+              </ThemedText>
+              <ThemedText type="caption" themeColor="textSecondary">
+                {checkpointLabel}
+              </ThemedText>
+            </View>
+            <ProgressBar progress={flightProgress} color={theme.accent} />
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+              <ThemedText type="caption" themeColor="textSecondary">
+                {Math.round(flightProgress * 100)}% · ⛽ {activeFlight.fuelSpent}
+              </ThemedText>
+              <Pressable onPress={() => cancelFlight()}>
+                <ThemedText type="caption" style={{ color: theme.danger, fontWeight: '700' }}>
+                  Отмена (⛽ {fuelRefund})
+                </ThemedText>
+              </Pressable>
+            </View>
+          </Panel>
+        )}
+
+        <View style={styles.cardsWrap}>
+          <Pressable
+            onPress={() => setPageIdx((i) => Math.max(0, i - 1))}
+            disabled={!canPrev}
+            style={[
+              styles.arrowBtn,
+              {
+                backgroundColor: theme.backgroundSelected,
+                borderColor: theme.border,
+                opacity: canPrev ? 1 : 0.3,
+              },
+            ]}
+          >
+            <ThemedText type="subtitle">‹</ThemedText>
+          </Pressable>
+
+          <View style={{ flex: 1, flexDirection: 'row', gap: Spacing.two }}>
+            {visiblePlanets.map((p) => (
+              <PlanetCard
+                key={p.id}
+                planet={p}
+                isCurrent={p.id === currentId}
+                isFlyingTo={activeFlight?.planetId === p.id}
+                onPress={() => setSelected(p)}
+              />
+            ))}
+          </View>
+
+          <Pressable
+            onPress={() => setPageIdx((i) => Math.min(Math.max(0, planets.length - 3), i + 1))}
+            disabled={!canNext}
+            style={[
+              styles.arrowBtn,
+              {
+                backgroundColor: theme.backgroundSelected,
+                borderColor: theme.border,
+                opacity: canNext ? 1 : 0.3,
+              },
+            ]}
+          >
+            <ThemedText type="subtitle">›</ThemedText>
+          </Pressable>
+        </View>
       </View>
 
       <Sheet visible={!!selected} onClose={() => setSelected(null)}>
@@ -282,10 +281,7 @@ function ProgressBar({ progress, color }: { progress: number; color: string }) {
 const styles = StyleSheet.create({
   sceneWrap: {
     flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
     minHeight: 260,
-    padding: Spacing.two,
   },
   cardsWrap: {
     flexDirection: 'row',
