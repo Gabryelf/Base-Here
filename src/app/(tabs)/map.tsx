@@ -1,5 +1,5 @@
 // src/app/(tabs)/map.tsx
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Sheet } from '@/components/ui/sheet';
 import { ScreenShell } from '@/components/screen-shell';
@@ -28,39 +28,62 @@ export default function MapScreen() {
   const currentId = useProfileStore((s) => s.profile.currentPlanetId);
   const activeFlight = useProfileStore((s) => s.profile.activeFlight);
   const completeFlightIfDue = useProfileStore((s) => s.completeFlightIfDue);
+  const cancelFlight = useProfileStore((s) => s.cancelFlight);
 
   const [selected, setSelected] = useState<Planet | null>(null);
   const [showEvent, setShowEvent] = useState(false);
   const [showMinigame, setShowMinigame] = useState(false);
   const [eventOutcome, setEventOutcome] = useState<'win' | 'lose' | null>(null);
 
+  const [rotationAngle, setRotationAngle] = useState(0);
+  const [shipProgress, setShipProgress] = useState(0);
+  const rotationDragRef = useRef({ active: false, lastX: 0 });
+
   const advanceCheckpoint = useProfileStore((s) => s.advanceCheckpoint);
   const resolveCheckpoint = useProfileStore((s) => s.resolveCheckpoint);
 
-  // Проверка на завершение полёта
+  // Проверка на завершение полёта / достижение чекпоинта
   useEffect(() => {
-    if (activeFlight && activeFlight.status === 'done') {
+    if (!activeFlight) return;
+    const timer = setInterval(() => {
       completeFlightIfDue();
-    }
+    }, 300);
+    return () => clearInterval(timer);
   }, [activeFlight, completeFlightIfDue]);
 
-  // Если чекпоинт достигнут — показать событие
+  // Плавный полёт — обновляем shipProgress
+  useEffect(() => {
+    if (!activeFlight) {
+      setShipProgress(0);
+      return;
+    }
+    const start = activeFlight.startedAt;
+    const arrive = activeFlight.arrivesAt;
+    const timer = setInterval(() => {
+      const now = Date.now();
+      const total = Math.max(1, arrive - start);
+      const p = Math.min(1, Math.max(0, (now - start) / total));
+      setShipProgress(p);
+    }, 30);
+    return () => clearInterval(timer);
+  }, [activeFlight]);
+
+  // Показ события при достижении чекпоинта
   useEffect(() => {
     if (activeFlight && activeFlight.status === 'at_checkpoint' && !showEvent && !showMinigame) {
       setShowEvent(true);
+      setShipProgress(0);
     }
   }, [activeFlight, showEvent, showMinigame]);
 
-  const flyingTo = activeFlight
-    ? planets.find((p) => p.id === activeFlight.planetId)
-    : null;
-
+  const flyingTo = activeFlight ? planets.find((p) => p.id === activeFlight.planetId) : null;
   const currentCheckpoint =
-    activeFlight && activeFlight.currentCheckpointIdx < activeFlight.path.length
+    activeFlight && activeFlight.currentCheckpointIdx >= 0 && activeFlight.currentCheckpointIdx < activeFlight.path.length
       ? activeFlight.path[activeFlight.currentCheckpointIdx]
       : null;
+  const fromPlanetPosition = planets.find((p) => p.id === currentId)?.position;
 
-  // ── Обработка мини-игры ──
+  // ── Мини-игра ──
   function startMinigame() {
     setShowEvent(false);
     setShowMinigame(true);
@@ -70,10 +93,10 @@ export default function MapScreen() {
     setShowMinigame(false);
     setEventOutcome(outcome);
     resolveCheckpoint(outcome);
-    // После события — сдвинуть чекпоинт (через 1.5 сек)
     setTimeout(() => {
       advanceCheckpoint();
       setEventOutcome(null);
+      setShipProgress(0);
     }, 1500);
   }
 
@@ -82,19 +105,76 @@ export default function MapScreen() {
     resolveCheckpoint('skipped');
     setTimeout(() => {
       advanceCheckpoint();
+      setShipProgress(0);
     }, 500);
   }
+
+  // ── Управление камерой (drag) ──
+  function handleSceneTouchStart(e: any) {
+    rotationDragRef.current.active = true;
+    rotationDragRef.current.lastX = e.nativeEvent.pageX;
+  }
+  function handleSceneTouchMove(e: any) {
+    if (!rotationDragRef.current.active) return;
+    const dx = e.nativeEvent.pageX - rotationDragRef.current.lastX;
+    rotationDragRef.current.lastX = e.nativeEvent.pageX;
+    setRotationAngle((a) => a + dx * 0.01);
+  }
+  function handleSceneTouchEnd() {
+    rotationDragRef.current.active = false;
+  }
+
+  // ── Прогресс полёта ──
+  const flightProgress = activeFlight
+    ? (() => {
+        const total = activeFlight.totalSegments;
+        const passed = activeFlight.currentCheckpointIdx + 1; // -1 → 0, 0 → 1, ...
+        const segmentFraction = activeFlight.status === 'flying' ? shipProgress : 0;
+        return Math.min(1, (passed + segmentFraction) / total);
+      })()
+    : 0;
+
+  const checkpointLabel = activeFlight
+    ? (() => {
+        const total = activeFlight.path.length;
+        const cur = activeFlight.currentCheckpointIdx;
+        if (cur < 0) return `Старт → 1/${total}`;
+        if (cur >= total) return `Прибытие`;
+        return `Чекпоинт ${cur + 1}/${total}`;
+      })()
+    : '';
+
+  const fuelRefund = activeFlight ? Math.floor(activeFlight.fuelSpent * 0.5) : 0;
 
   return (
     <ScreenShell title="Карта">
       {/* 3D-сцена */}
       <Panel style={styles.scenePanel}>
-        <MapScene3D
-          planets={planets}
-          currentPlanetId={currentId}
-          flight={activeFlight}
-          size={340}
-        />
+        <View
+          style={{ width: 340, height: 340, position: 'relative' }}
+          onStartShouldSetResponder={() => true}
+          onResponderGrant={handleSceneTouchStart}
+          onResponderMove={handleSceneTouchMove}
+          onResponderRelease={handleSceneTouchEnd}
+          onResponderTerminate={handleSceneTouchEnd}
+        >
+          <MapScene3D
+            planets={planets}
+            currentPlanetId={currentId}
+            flight={activeFlight}
+            shipProgress={shipProgress}
+            rotationAngle={rotationAngle}
+            fromPlanetPosition={fromPlanetPosition}
+            onPlanetPress={(planetId) => {
+              const p = planets.find((x) => x.id === planetId);
+              if (p) setSelected(p);
+            }}
+            size={340}
+          />
+        </View>
+        <ThemedText key="scene-hint" type="caption" themeColor="textSecondary">
+          Потяни для вращения камеры · Тапни планету для выбора
+        </ThemedText>
       </Panel>
 
       {/* Активный полёт */}
@@ -104,22 +184,38 @@ export default function MapScreen() {
             В полёте → {flyingTo.name}
           </ThemedText>
           <View style={styles.progressRow}>
-            <ThemedText type="smallBold">
-              Чекпоинт {activeFlight.currentCheckpointIdx + 1} / {activeFlight.path.length}
+            <ThemedText key={`flight-cp-${checkpointLabel}`} type="smallBold">
+              {checkpointLabel}
             </ThemedText>
             <ThemedText type="caption" themeColor="textSecondary">
               {activeFlight.status === 'at_checkpoint' ? 'ожидает решения' : 'в пути'}
             </ThemedText>
           </View>
+          <ProgressBar progress={flightProgress} color={theme.accent} />
+          <ThemedText key={`flight-progress-text-${Math.floor(flightProgress * 100)}`} type="caption" themeColor="textSecondary">
+            Пройдено: {Math.round(flightProgress * 100)}% · Осталось: {Math.round((1 - flightProgress) * 100)}%
+          </ThemedText>
           {currentCheckpoint && (
-            <ThemedText key={`flight-cp-${currentCheckpoint.id}`} type="caption" themeColor="textSecondary">
-              Следующее событие: {describeEvent(currentCheckpoint.event).title}
+            <ThemedText key={`flight-next-event-${currentCheckpoint.id}`} type="caption" themeColor="textSecondary">
+              Событие: {describeEvent(currentCheckpoint.event).title}
             </ThemedText>
           )}
+          <ThemedText key={`flight-fuel-${activeFlight.fuelSpent}`} type="caption" themeColor="textSecondary">
+            Потрачено ⛽ {activeFlight.fuelSpent} · Возврат при отмене: 50% = ⛽ {fuelRefund}
+          </ThemedText>
+          <Button
+            key="cancel-flight"
+            label={`Отменить полёт (вернут ⛽ ${fuelRefund})`}
+            variant="secondary"
+            onPress={() => {
+              cancelFlight();
+              setShipProgress(0);
+            }}
+          />
         </Panel>
       )}
 
-      {/* Список планет (2D-выбор) */}
+      {/* Список планет */}
       <ScrollView style={{ maxHeight: 220 }} contentContainerStyle={{ gap: Spacing.two }}>
         {planets.map((p) => {
           const isCurrent = p.id === currentId;
@@ -177,14 +273,6 @@ export default function MapScreen() {
           );
         })}
       </ScrollView>
-
-      <Panel>
-        <ThemedText key="map-hint" type="small" themeColor="textSecondary">
-          Нажми на планету или станцию, чтобы увидеть детали и полететь. В полёте — чекпоинты
-          с событиями: враги (гонка, схватка, переговоры) или мирные станции (торг, защита,
-          сопровождение).
-        </ThemedText>
-      </Panel>
 
       {/* Детали планеты */}
       <Sheet visible={!!selected} onClose={() => setSelected(null)}>
@@ -280,7 +368,7 @@ function PlanetDetails({ planet, onClose }: { planet: Planet; onClose: () => voi
             disabled={profile.resources.fuel < fuelCost}
             onPress={() => {
               const res = startFlight(planet.id);
-              if (res.ok) setMessage('Полёт начат. Следи за чекпоинтами!');
+              if (res.ok) setMessage('Полёт начат. Топливо списывается по мере пролёта.');
               else setMessage(res.reason ?? 'Ошибка');
             }}
           />
@@ -292,7 +380,7 @@ function PlanetDetails({ planet, onClose }: { planet: Planet; onClose: () => voi
             variant="secondary"
             onPress={() => {
               simulateBotWin(planet.id);
-              setMessage('Бот побеждён! Колония основана. Доход можно собирать.');
+              setMessage('Бот побеждён! Колония основана.');
             }}
           />
         )}
@@ -310,6 +398,30 @@ function PlanetDetails({ planet, onClose }: { planet: Planet; onClose: () => voi
       </View>
       <Button label="Закрыть" variant="ghost" onPress={onClose} />
     </ScrollView>
+  );
+}
+
+function ProgressBar({ progress, color }: { progress: number; color: string }) {
+  const theme = useTheme();
+  const p = Math.max(0, Math.min(1, progress));
+  return (
+    <View
+      style={{
+        height: 10,
+        borderRadius: 5,
+        backgroundColor: theme.backgroundSelected,
+        overflow: 'hidden',
+      }}
+    >
+      <View
+        style={{
+          height: '100%',
+          width: `${p * 100}%`,
+          backgroundColor: color,
+          borderRadius: 5,
+        }}
+      />
+    </View>
   );
 }
 

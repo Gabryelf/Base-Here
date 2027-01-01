@@ -12,8 +12,8 @@ type Props = {
 type Raider = { id: number; angle: number; dist: number };
 
 const GAME_DURATION = 15;
-const STATION_HP = 100;
-const RAIDER_DAMAGE = 10;
+const STATION_HP = 120;
+const RAIDER_DAMAGE = 12;
 
 export function DefendGame({ onFinish }: Props) {
   const theme = useTheme();
@@ -29,25 +29,18 @@ export function DefendGame({ onFinish }: Props) {
     spawnTimerRef.current = setInterval(() => {
       setRaiders((prev) => [
         ...prev,
-        {
-          id: raiderIdRef.current++,
-          angle: Math.random() * 360,
-          dist: 0,
-        },
+        { id: raiderIdRef.current++, angle: Math.random() * 360, dist: 0 },
       ]);
-    }, 700);
+    }, 800);
 
     tickTimerRef.current = setInterval(() => {
       setRaiders((prev) => {
         const next: Raider[] = [];
         let newHits = 0;
         for (const r of prev) {
-          const nd = r.dist + 5;
-          if (nd >= 100) {
-            newHits += 1;
-          } else {
-            next.push({ ...r, dist: nd });
-          }
+          const nd = r.dist + 6;
+          if (nd >= 100) newHits += 1;
+          else next.push({ ...r, dist: nd });
         }
         if (newHits > 0) {
           setStationHp((hp) => Math.max(0, hp - newHits * RAIDER_DAMAGE));
@@ -109,14 +102,12 @@ export function DefendGame({ onFinish }: Props) {
           { backgroundColor: theme.backgroundElement, borderColor: theme.border },
         ]}
       >
-        {/* Станция в центре */}
         <View
           style={[
             styles.station,
             { backgroundColor: theme.success, borderColor: theme.success },
           ]}
         />
-        {/* Налётчики */}
         {raiders.map((r) => {
           const rad = (r.angle * Math.PI) / 180;
           const x = 50 + (Math.cos(rad) * r.dist) / 2;
@@ -127,11 +118,7 @@ export function DefendGame({ onFinish }: Props) {
               onPress={() => shoot(r.id)}
               style={[
                 styles.raider,
-                {
-                  left: `${x}%`,
-                  top: `${y}%`,
-                  backgroundColor: theme.danger,
-                },
+                { left: `${x}%`, top: `${y}%`, backgroundColor: theme.danger },
               ]}
             />
           );

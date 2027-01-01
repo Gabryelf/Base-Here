@@ -1,6 +1,6 @@
 // src/components/minigames/race-game.tsx
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Button } from '@/components/ui/button';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
@@ -16,16 +16,12 @@ export function RaceGame({ onFinish }: Props) {
   const [enemyPos, setEnemyPos] = useState(0);
   const [cooldown, setCooldown] = useState(0);
   const [finished, setFinished] = useState(false);
-  const enemySpeedRef = useRef(0.15 + Math.random() * 0.1); // % в секунду
+  const enemySpeedRef = useRef(0.12 + Math.random() * 0.06); // 0.12..0.18 %/сек
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
-    // Соперник движется
     timerRef.current = setInterval(() => {
-      setEnemyPos((p) => {
-        if (p >= 100) return 100;
-        return p + enemySpeedRef.current;
-      });
+      setEnemyPos((p) => (p >= 100 ? 100 : p + enemySpeedRef.current));
     }, 50);
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
@@ -33,7 +29,6 @@ export function RaceGame({ onFinish }: Props) {
   }, []);
 
   useEffect(() => {
-    // Кулдаун на тап
     if (cooldown > 0) {
       const t = setTimeout(() => setCooldown((c) => c - 1), 100);
       return () => clearTimeout(t);
@@ -55,8 +50,8 @@ export function RaceGame({ onFinish }: Props) {
 
   function sprint() {
     if (cooldown > 0 || finished) return;
-    setPlayerPos((p) => Math.min(100, p + 4));
-    setCooldown(3); // 300 мс
+    setPlayerPos((p) => Math.min(100, p + 5));
+    setCooldown(2); // 200 мс
   }
 
   return (
@@ -68,7 +63,6 @@ export function RaceGame({ onFinish }: Props) {
         Тапай «Ускориться», чтобы успеть к финишу.
       </ThemedText>
 
-      {/* Прогресс игрока */}
       <View style={{ gap: Spacing.one }}>
         <ThemedText key="race-player" type="smallBold">
           Ты: {Math.floor(playerPos)}%
@@ -76,7 +70,6 @@ export function RaceGame({ onFinish }: Props) {
         <ProgressBar progress={playerPos / 100} color={theme.accent} />
       </View>
 
-      {/* Прогресс соперника */}
       <View style={{ gap: Spacing.one }}>
         <ThemedText key="race-enemy" type="smallBold">
           Соперник: {Math.floor(enemyPos)}%

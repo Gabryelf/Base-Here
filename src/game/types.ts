@@ -104,7 +104,6 @@ export type ShipDef = {
   tier: 'starter' | 'medium' | 'heavy';
 };
 
-/** Тип точки на карте */
 export type LocationType = 'planet' | 'station';
 
 export type Planet = {
@@ -118,18 +117,13 @@ export type Planet = {
   colonyIncomePerHour: number;
   botDifficulty: 'easy' | 'normal' | 'hard';
   stationLevel: number;
-  /** Тип локации: планета (враги) или станция (мирная) */
   type: LocationType;
-  /** Позиция на 3D-сцене (x, z) — для визуала */
   position: { x: number; z: number };
-  /** Цвет планеты (hex) */
   color: number;
 };
 
-/** Тип чекпоинта на транзитном пути */
 export type CheckpointKind = 'enemy' | 'friendly';
 
-/** Тип события на чекпоинте */
 export type EventKind =
   | 'race'
   | 'battle'
@@ -138,33 +132,41 @@ export type EventKind =
   | 'defend'
   | 'escort';
 
-/** Чекпоинт транзитного пути */
 export type PathCheckpoint = {
   id: string;
-  /** Тип точки: враги или мирная */
   kind: CheckpointKind;
-  /** Конкретное событие */
   event: EventKind;
-  /** Позиция на 3D-сцене (между текущей и целевой планетой) */
   position: { x: number; z: number };
-  /** Пройден ли чекпоинт */
   passed: boolean;
 };
 
-/** Состояние полёта */
+/**
+ * Состояние полёта.
+ *
+ * currentCheckpointIdx:
+ * - -1 — на старте (текущая планета), летит к чекпоинту 0
+ * - 0..path.length-1 — на чекпоинте, ждёт события (status 'at_checkpoint')
+ * - path.length — на последнем чекпоинте (после события), летит к планете (status 'flying' → 'done')
+ *
+ * totalSegments = path.length + 1 (старт→cp0, cp0→cp1, ..., cpN→планета).
+ * fuelPerSegment — сколько топлива списывается за один участок.
+ */
 export type Flight = {
   planetId: string;
   startedAt: number;
   arrivesAt: number;
   fuelSpent: number;
-  /** Транзитный путь: чекпоинты */
+  /** Всего участков (path.length + 1) */
+  totalSegments: number;
+  /** Топливо за один участок */
+  fuelPerSegment: number;
   path: PathCheckpoint[];
-  /** Индекс текущего чекпоинта (0..path.length). path.length = финиш */
+  /** -1 = старт, 0..path.length-1 = чекпоинт, path.length = финиш */
   currentCheckpointIdx: number;
-  /** Статус: 'flying' — летит к чекпоинту, 'at_checkpoint' — ждёт решения, 'done' — прилетел */
   status: 'flying' | 'at_checkpoint' | 'done';
-  /** Результат последнего события (если было) */
   lastEventResult?: 'win' | 'lose' | 'skipped' | null;
+  /** Флаг — списан ли топливо за текущий участок */
+  segmentFuelSpent?: boolean;
 };
 
 export type ColonyState = {
@@ -306,7 +308,5 @@ export const MAX_SHIP_LEVEL = 3;
 
 export const HERO_UNLOCK_COUNT = 5;
 
-/** Чекпоинт: сколько дистанции на один чекпоинт */
 export const CHECKPOINT_DISTANCE = 10;
-/** Максимум чекпоинтов на один полёт */
 export const MAX_CHECKPOINTS = 4;

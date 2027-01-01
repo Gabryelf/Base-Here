@@ -11,14 +11,13 @@ type Props = {
 
 type Enemy = { id: number; x: number; y: number };
 
-const GAME_DURATION = 15; // сек
-const TARGET_KILLS = 8;
+const GAME_DURATION = 15;
+const TARGET_KILLS = 6;
 
 export function BattleGame({ onFinish }: Props) {
   const theme = useTheme();
   const [enemies, setEnemies] = useState<Enemy[]>([]);
   const [kills, setKills] = useState(0);
-  const [missed, setMissed] = useState(0);
   const [timeLeft, setTimeLeft] = useState(GAME_DURATION);
   const [finished, setFinished] = useState(false);
   const enemyIdRef = useRef(0);
@@ -26,37 +25,24 @@ export function BattleGame({ onFinish }: Props) {
   const tickTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
-    // Спавн врагов
     spawnTimerRef.current = setInterval(() => {
       setEnemies((prev) => [
         ...prev,
-        {
-          id: enemyIdRef.current++,
-          x: 10 + Math.random() * 80,
-          y: 0,
-        },
+        { id: enemyIdRef.current++, x: 10 + Math.random() * 80, y: 0 },
       ]);
-    }, 600);
+    }, 700);
 
-    // Тик — враги движутся вниз
     tickTimerRef.current = setInterval(() => {
       setEnemies((prev) => {
         const next: Enemy[] = [];
-        let newMissed = 0;
         for (const e of prev) {
-          const ny = e.y + 4;
-          if (ny >= 100) {
-            newMissed += 1;
-          } else {
-            next.push({ ...e, y: ny });
-          }
+          const ny = e.y + 3;
+          if (ny < 100) next.push({ ...e, y: ny });
         }
-        if (newMissed > 0) setMissed((m) => m + newMissed);
         return next;
       });
     }, 100);
 
-    // Таймер
     const gameTimer = setInterval(() => {
       setTimeLeft((t) => {
         if (t <= 1) {
@@ -79,8 +65,7 @@ export function BattleGame({ onFinish }: Props) {
     if (finished) return;
     if (timeLeft <= 0) {
       setFinished(true);
-      if (kills >= TARGET_KILLS) onFinish('win');
-      else onFinish('lose');
+      onFinish(kills >= TARGET_KILLS ? 'win' : 'lose');
     }
   }, [timeLeft, kills, finished, onFinish]);
 

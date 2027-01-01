@@ -62,10 +62,11 @@ type ProfileStore = {
 
   startFlight: (planetId: string) => { ok: boolean; reason?: string };
   cancelFlight: () => void;
-  /** Сдвинуть индекс чекпоинта (после успешного события) */
+  /** Сдвинуть индекс чекпоинта после события. Списывает топливо за следующий участок. */
   advanceCheckpoint: () => void;
-  /** Обработать результат события (начислить награды/штрафы) */
+  /** Обработать результат события (награды/штрафы). */
   resolveCheckpoint: (outcome: 'win' | 'lose' | 'skipped') => void;
+  /** Проверить, не пора ли перевести полёт в at_checkpoint / done. Вызывается из map.tsx по таймеру. */
   completeFlightIfDue: () => void;
 
   collectColonyIncome: (planetId: string) => { amount: number } | null;
@@ -241,25 +242,30 @@ export const useProfileStore = create<ProfileStore>()(
         }
         const fromPlanet = p.planets.find((x) => x.id === p.currentPlanetId) ?? planet;
         const now = Date.now();
-        const durationMs = planet.distance * 3000;
-
-        // Генерируем транзитный путь
         const path = buildPath(fromPlanet, planet);
+        const totalSegments = path.length + 1; // старт→cp0, ..., cpN→планета
+        const fuelPerSegment = Math.ceil(cost / totalSegments);
+        const segmentDurationMs = Math.floor((planet.distance * 3000) / totalSegments);
 
+        // Списываем топливо за первый участок (старт → cp0)
+        const firstSpend = Math.min(fuelPerSegment, p.resources.fuel);
         const flight: Flight = {
           planetId,
           startedAt: now,
-          arrivesAt: now + durationMs,
-          fuelSpent: cost,
+          arrivesAt: now + segmentDurationMs,
+          fuelSpent: firstSpend,
+          totalSegments,
+          fuelPerSegment,
           path,
-          currentCheckpointIdx: 0,
+          currentCheckpointIdx: -1, // старт — летит к cp0
           status: 'flying',
           lastEventResult: null,
+          segmentFuelSpent: true,
         };
         set({
           profile: {
             ...p,
-            resources: { ...p.resources, fuel: p.resources.fuel - cost },
+            resources: { ...p.resources, fuel: p.resources.fuel - firstSpend },
             activeFlight: flight,
           },
         });
@@ -288,15 +294,33 @@ export const useProfileStore = create<ProfileStore>()(
           const f = state.profile.activeFlight;
           if (!f) return state;
           if (f.status !== 'at_checkpoint') return state;
+
           const nextIdx = f.currentCheckpointIdx + 1;
           const isLast = nextIdx >= f.path.length;
+
+          // Списываем за следующий участок
+          let nextFuel = state.profile.resources.fuel;
+          let nextFuelSpent = f.fuelSpent;
+          const spend = Math.min(f.fuelPerSegment, nextFuel);
+          nextFuel -= spend;
+          nextFuelSpent += spend;
+
+          const segmentDurationMs = Math.floor(
+            ((f.arrivesAt - f.startedAt) * f.totalSegments) /
+              Math.max(1, f.totalSegments),
+          );
+
           return {
             profile: {
               ...state.profile,
+              resources: { ...state.profile.resources, fuel: nextFuel },
               activeFlight: {
                 ...f,
                 currentCheckpointIdx: nextIdx,
-                status: isLast ? 'done' : 'flying',
+                status: 'flying',
+                arrivesAt: Date.now() + segmentDurationMs,
+                fuelSpent: nextFuelSpent,
+                segmentFuelSpent: true,
               },
             },
           };
@@ -306,12 +330,12 @@ export const useProfileStore = create<ProfileStore>()(
         set((state) => {
           const f = state.profile.activeFlight;
           if (!f) return state;
-          const cp = f.path[f.currentCheckpointIdx];
+          const cpIdx = f.currentCheckpointIdx;
+          const cp = cpIdx >= 0 && cpIdx < f.path.length ? f.path[cpIdx] : null;
           if (!cp) return state;
 
           let delta: Partial<Resources> = {};
           if (outcome === 'win') {
-            // Награды зависят от типа события
             switch (cp.event) {
               case 'race':
                 delta = { credits: 30, fuel: 2 };
@@ -333,10 +357,8 @@ export const useProfileStore = create<ProfileStore>()(
                 break;
             }
           } else if (outcome === 'lose') {
-            // Штраф — небольшой
             delta = { credits: -10 };
           }
-          // 'skipped' — ничего
 
           const r = state.profile.resources;
           const next: Resources = {
@@ -362,19 +384,63 @@ export const useProfileStore = create<ProfileStore>()(
         const state = get();
         const f = state.profile.activeFlight;
         if (!f) return;
-        // Полёт считается завершённым, если все чекпоинты пройдены
-        if (f.currentCheckpointIdx < f.path.length) return;
-        if (f.status !== 'done') return;
-        set({
-          profile: {
-            ...state.profile,
-            planets: state.profile.planets.map((p) =>
-              p.id === f.planetId ? { ...p, unlocked: true } : p,
-            ),
-            currentPlanetId: f.planetId,
-            activeFlight: null,
-          },
-        });
+        // Случай 1: финальный участок (currentCheckpointIdx >= path.length), но status ещё 'flying'
+        if (f.currentCheckpointIdx >= f.path.length && f.status === 'flying') {
+          if (Date.now() >= f.arrivesAt) {
+            set({
+              profile: {
+                ...state.profile,
+                activeFlight: { ...f, status: 'done' },
+              },
+            });
+          }
+          return;
+        }
+        // Случай 2: статус 'done' → прибытие
+        if (f.status === 'done') {
+          set({
+            profile: {
+              ...state.profile,
+              planets: state.profile.planets.map((p) =>
+                p.id === f.planetId ? { ...p, unlocked: true } : p,
+              ),
+              currentPlanetId: f.planetId,
+              activeFlight: null,
+            },
+          });
+          return;
+        }
+        // Случай 3: status 'flying', но время прибытия на следующий чекпоинт прошло
+        if (f.status === 'flying' && f.currentCheckpointIdx < f.path.length) {
+          if (Date.now() >= f.arrivesAt) {
+            const nextIdx = f.currentCheckpointIdx + 1;
+            if (nextIdx >= f.path.length) {
+              // Последний чекпоинт — финал
+              set({
+                profile: {
+                  ...state.profile,
+                  activeFlight: {
+                    ...f,
+                    currentCheckpointIdx: nextIdx,
+                    status: 'done',
+                  },
+                },
+              });
+            } else {
+              // Достигли очередного чекпоинта
+              set({
+                profile: {
+                  ...state.profile,
+                  activeFlight: {
+                    ...f,
+                    currentCheckpointIdx: nextIdx,
+                    status: 'at_checkpoint',
+                  },
+                },
+              });
+            }
+          }
+        }
       },
 
       collectColonyIncome: (planetId) => {
@@ -612,13 +678,12 @@ export const useProfileStore = create<ProfileStore>()(
     {
       name: 'cosmic-colonies-profile-v1',
       storage: createJSONStorage(() => AsyncStorage),
-      version: 8,
+      version: 9,
       migrate: (persisted: any, _version: number) => {
         if (persisted?.profile) {
           persisted.profile.activeFlight = persisted.profile.activeFlight ?? null;
           persisted.profile.colonies = persisted.profile.colonies ?? [];
 
-          // v7→v8: добавить type, position, color, взять из MAP_LOCATIONS
           persisted.profile.planets = (persisted.profile.planets ?? []).map((p: any) => {
             const loc = MAP_LOCATIONS.find((l) => l.id === p.id);
             return {
@@ -630,7 +695,6 @@ export const useProfileStore = create<ProfileStore>()(
             };
           });
 
-          // v7→v8: добавить новые локации, если их нет
           const existingIds = new Set(persisted.profile.planets.map((p: any) => p.id));
           for (const loc of MAP_LOCATIONS) {
             if (!existingIds.has(loc.id)) {
@@ -683,14 +747,22 @@ export const useProfileStore = create<ProfileStore>()(
             persisted.profile.activeShipId = persisted.profile.ships[0]?.id ?? 'ship_scout';
           }
 
-          // v8: обновить activeFlight — добавить path/currentCheckpointIdx/status
+          // v8 → v9: обновить activeFlight
           if (persisted.profile.activeFlight) {
             const f = persisted.profile.activeFlight;
-            if (!f.path) {
+            if (typeof f.totalSegments !== 'number') {
+              f.totalSegments = (f.path?.length ?? 0) + 1;
+            }
+            if (typeof f.fuelPerSegment !== 'number') {
+              f.fuelPerSegment = Math.ceil((f.fuelSpent ?? 0) / Math.max(1, f.totalSegments));
+            }
+            if (f.path && f.path.length > 0 && (f.currentCheckpointIdx === undefined || f.currentCheckpointIdx < 0)) {
+              f.currentCheckpointIdx = -1;
+              f.status = 'flying';
+            } else if (!f.path || f.path.length === 0) {
               f.path = [];
-              f.currentCheckpointIdx = f.path.length;
+              f.currentCheckpointIdx = 0;
               f.status = 'done';
-              f.lastEventResult = null;
             }
           }
         }

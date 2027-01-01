@@ -12,8 +12,8 @@ type Props = {
 type Card = { id: number; symbol: string; matched: boolean; revealed: boolean };
 
 const SYMBOLS = ['◈', '⚔', '♥', '★', '✦', '⚙', '🍖', '⛽'];
-const TARGET_PAIRS = 4; // нужно собрать 4 пары
-const MAX_ATTEMPTS = 10;
+const TARGET_PAIRS = 4;
+const MAX_ATTEMPTS = 12;
 
 export function MemoryGame({ onFinish }: Props) {
   const theme = useTheme();
@@ -24,14 +24,12 @@ export function MemoryGame({ onFinish }: Props) {
   const [finished, setFinished] = useState(false);
 
   useEffect(() => {
-    // Инициализация — 8 карт (4 пары)
     const symbols = SYMBOLS.slice(0, TARGET_PAIRS);
     const deck: Card[] = [];
     symbols.forEach((s, i) => {
       deck.push({ id: i * 2, symbol: s, matched: false, revealed: false });
       deck.push({ id: i * 2 + 1, symbol: s, matched: false, revealed: false });
     });
-    // Перемешиваем
     for (let i = deck.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [deck[i], deck[j]] = [deck[j], deck[i]];
@@ -46,13 +44,11 @@ export function MemoryGame({ onFinish }: Props) {
       const cardB = cards.find((c) => c.id === b);
       if (!cardA || !cardB) return;
       if (cardA.symbol === cardB.symbol) {
-        // Пара
         setCards((prev) =>
           prev.map((c) => (c.id === a || c.id === b ? { ...c, matched: true, revealed: true } : c)),
         );
         setMatched((m) => m + 1);
       } else {
-        // Не пара — через 800 мс закрываем
         setTimeout(() => {
           setCards((prev) =>
             prev.map((c) => (c.id === a || c.id === b ? { ...c, revealed: false } : c)),

@@ -13,8 +13,8 @@ type Ally = { id: number; y: number; hp: number };
 type Threat = { id: number; x: number; y: number };
 
 const GAME_DURATION = 15;
-const ALLY_HP = 30;
-const THREAT_DAMAGE = 10;
+const ALLY_HP = 40;
+const THREAT_DAMAGE = 12;
 
 export function EscortGame({ onFinish }: Props) {
   const theme = useTheme();
@@ -32,26 +32,18 @@ export function EscortGame({ onFinish }: Props) {
     const spawnTimer = setInterval(() => {
       setThreats((prev) => [
         ...prev,
-        {
-          id: threatIdRef.current++,
-          x: 100,
-          y: 20 + Math.random() * 60,
-        },
+        { id: threatIdRef.current++, x: 100, y: 20 + Math.random() * 60 },
       ]);
-    }, 700);
+    }, 800);
 
     const tickTimer = setInterval(() => {
       setThreats((prev) => {
         const next: Threat[] = [];
         let hits: number[] = [];
         for (const t of prev) {
-          const nx = t.x - 4;
-          if (nx <= 10) {
-            // Долетел до союзников — урон
-            hits.push(t.y);
-          } else {
-            next.push({ ...t, x: nx });
-          }
+          const nx = t.x - 3.5;
+          if (nx <= 10) hits.push(t.y);
+          else next.push({ ...t, x: nx });
         }
         if (hits.length > 0) {
           setAllies((prevAllies) =>
