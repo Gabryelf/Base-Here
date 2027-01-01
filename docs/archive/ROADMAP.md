@@ -136,3 +136,22 @@
 - `Flight` расширен: `path: PathCheckpoint[]`, `currentCheckpointIdx`, `status: 'flying' | 'at_checkpoint' | 'done'`, `lastEventResult`.
 - `startFlight` генерирует `path` через `buildPath`. `advanceCheckpoint`, `resolveCheckpoint` — экшены в store.
 - Миграция v7→v8: для планет — `type`, `position`, `color` из `MAP_LOCATIONS`; для `activeFlight` — `path`, `currentCheckpointIdx`, `status`.
+
+## v0.2.1
+- Плавный полёт: `shipProgress` (0..1) — интерполяция позиции корабля между чекпоинтами. `setInterval` 30мс в `map.tsx`.
+- Прогресс-бар полёта: `(currentCheckpointIdx + 1 + shipProgress) / totalSegments`. Показывает «Пройдено X% · Осталось Y%».
+- Топливо списывается за **пройденные участки**: `startFlight` → `fuelPerSegment` за старт→cp0. `advanceCheckpoint` → `fuelPerSegment` за следующий участок. `fuelSpent` — сколько уже списано.
+- Отмена полёта: возврат `Math.floor(fuelSpent * 0.5)` (50% от потраченного, не от всей стоимости).
+- Старт с «нулевого» чекпоинта: `currentCheckpointIdx: -1` — корабль на старте (текущая планета), летит к cp0.
+- Нумерация: «Старт → 1/N» → «Чекпоинт 1/N» (событие) → «Чекпоинт 2/N» → … → «Прибытие».
+- Вращение 3D-камеры: `rotationAngle` (rad) + drag по сцене (`onResponderMove` → `setRotationAngle`). Камера вращается вокруг центра карты (`position = (sin·24, 16, cos·24)`).
+- Тапы по 3D-планетам: `Raycaster` (проекция экранных координат → NDC → луч → пересечение с `planetMeshes`). `onPlanetPress(planetId)` → открывает `PlanetDetails`.
+- Баланс мини-игр:
+  - `RaceGame`: соперник 0.12–0.18 %/сек (было 0.15–0.25), тап +5 (было +4), кулдаун 200мс (было 300).
+  - `BattleGame`: спавн 700мс (было 600), скорость 3 (было 4), цель 6 (было 8).
+  - `MemoryGame`: попыток 12 (было 10).
+  - `DefendGame`: спавн 800мс (было 700), hp станции 120 (было 100), урон 12 (было 10).
+  - `EscortGame`: спавн 800мс (было 700), скорость 3.5 (было 4), hp союзников 40 (было 30), урон 12 (было 10).
+- `Flight` расширен: `totalSegments`, `fuelPerSegment`, `currentCheckpointIdx: -1` (старт).
+- `completeFlightIfDue`: теперь сам переводит `flying → at_checkpoint` при `Date.now() >= arrivesAt` (для промежуточных чекпоинтов) и `flying → done` для последнего.
+- Миграция v8→v9: `totalSegments`, `fuelPerSegment` для `activeFlight`.
