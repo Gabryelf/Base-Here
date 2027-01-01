@@ -1,10 +1,12 @@
 // src/app/(tabs)/decks.tsx
+import { useState } from 'react';
 import { useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { ScreenShell } from '@/components/screen-shell';
 import { Panel } from '@/components/ui/panel';
 import { Button } from '@/components/ui/button';
 import { ThemedText } from '@/components/themed-text';
+import { InfoSheet } from '@/components/ui/info-sheet';
 import { useProfileStore } from '@/game/store';
 import { HERO_DEFS } from '@/game/starter-data';
 import { DECK_MAX_SIZE, DECK_SIZE } from '@/game/types';
@@ -17,9 +19,10 @@ export default function DecksScreen() {
   const decks = useProfileStore((s) => s.profile.decks);
   const activeId = useProfileStore((s) => s.profile.activeDeckId);
   const setActiveDeck = useProfileStore((s) => s.setActiveDeck);
+  const [showInfo, setShowInfo] = useState(false);
 
   return (
-    <ScreenShell title="Колоды">
+    <ScreenShell onInfoPress={() => setShowInfo(true)}>
       {decks.length === 0 && (
         <Panel>
           <ThemedText key="no-decks" type="small" themeColor="textSecondary">
@@ -27,7 +30,6 @@ export default function DecksScreen() {
           </ThemedText>
         </Panel>
       )}
-
       {decks.map((d) => {
         const isActive = d.id === activeId;
         const size = d.cardInstanceIds.length;
@@ -37,7 +39,7 @@ export default function DecksScreen() {
           <Panel key={d.id} style={styles.deckPanel}>
             <View style={styles.deckHeader}>
               <View style={{ flex: 1 }}>
-                <ThemedText key={`name-${d.id}-${isActive}`} type="subtitle">
+                <ThemedText key={`name-${d.id}-${isActive}`} type="smallBold">
                   {d.name}
                   {isActive ? ' · активная' : ''}
                 </ThemedText>
@@ -50,7 +52,7 @@ export default function DecksScreen() {
                   themeColor="textSecondary"
                 >
                   {size}/{DECK_MAX_SIZE} карт
-                  {!ready ? ` · не готова (нужно ≥${DECK_SIZE})` : ready && !isActive ? ' · готова к бою' : ''}
+                  {!ready ? ` · нужно ≥${DECK_SIZE}` : ready && !isActive ? ' · готова' : ''}
                 </ThemedText>
               </View>
               {isActive && (
@@ -65,7 +67,6 @@ export default function DecksScreen() {
                 </View>
               )}
             </View>
-
             <View style={styles.actions}>
               <Button
                 label="Редактировать"
@@ -85,21 +86,23 @@ export default function DecksScreen() {
           </Panel>
         );
       })}
-
-      <Panel>
-        <ThemedText key="rules" type="caption" themeColor="textSecondary">
-          Правила: в колоде от {DECK_SIZE} до {DECK_MAX_SIZE} карт. Активной можно сделать
-          колоду, где ≥ {DECK_SIZE} карт. У каждого героя — своя колода (создаётся
-          автоматически при открытии героя).
+      <InfoSheet visible={showInfo} title="Колоды" onClose={() => setShowInfo(false)}>
+        <ThemedText type="small">
+          В колоде от {DECK_SIZE} до {DECK_MAX_SIZE} карт. Активной можно сделать колоду,
+          где ≥ {DECK_SIZE} карт.
         </ThemedText>
-      </Panel>
+        <ThemedText type="small">
+          У каждого героя — своя колода (создаётся автоматически при открытии героя).
+        </ThemedText>
+        <ThemedText type="small">«Редактировать» — изменить состав колоды.</ThemedText>
+      </InfoSheet>
     </ScreenShell>
   );
 }
 
 const styles = StyleSheet.create({
   deckPanel: {
-    gap: Spacing.three,
+    gap: Spacing.two,
   },
   deckHeader: {
     flexDirection: 'row',
@@ -108,7 +111,7 @@ const styles = StyleSheet.create({
   },
   badge: {
     paddingHorizontal: Spacing.two,
-    paddingVertical: Spacing.one,
+    paddingVertical: 1,
     borderRadius: 999,
   },
   actions: {

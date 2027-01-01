@@ -1,34 +1,42 @@
 // src/app/deck-editor.tsx
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
+import { Image } from 'expo-image';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '@/components/ui/button';
 import { Panel } from '@/components/ui/panel';
 import { ThemedText } from '@/components/themed-text';
+import { CardTile } from '@/components/card-tile';
 import { useProfileStore } from '@/game/store';
 import { CARD_DEFS } from '@/game/starter-data';
+import { getCardIcon } from '@/game/card-icons';
 import { DECK_MAX_SIZE, DECK_SIZE } from '@/game/types';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 type DraftSlot = {
-  token: string;      // уникальный ключ слота
-  instanceId: string; // ссылка на CardInstance
+  token: string;
+  instanceId: string;
 };
-
 let tokenCounter = 0;
 function nextToken(): string {
   tokenCounter += 1;
   return `tok_${Date.now().toString(36)}_${tokenCounter}`;
 }
 
+const RARITY_COLOR: Record<string, string> = {
+  legendary: '#ffb300',
+  epic: '#a855f7',
+  rare: '#3b82f6',
+  common: '#94a3b8',
+};
+
 export default function DeckEditorScreen() {
   const router = useRouter();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
-
   const deck = useProfileStore((s) => s.profile.decks.find((d) => d.id === id));
   const collection = useProfileStore((s) => s.profile.collection);
   const updateDeck = useProfileStore((s) => s.updateDeck);
@@ -53,31 +61,15 @@ export default function DeckEditorScreen() {
 
   if (!deck) {
     return (
-      <View
-        style={[
-          styles.root,
-          {
-            backgroundColor: theme.background,
-            paddingTop: insets.top + Spacing.four,
-            padding: Spacing.four,
-          },
-        ]}
-      >
+      <View style={[styles.root, { padding: Spacing.four }]}>
         <Panel>
-          <ThemedText key="nf-title" type="subtitle">
-            Колода не найдена
-          </ThemedText>
-          <ThemedText key="nf-desc" type="small" themeColor="textSecondary">
-            Возможно, её удалили. Вернись к списку колод.
-          </ThemedText>
+          <ThemedText type="subtitle">Колода не найдена</ThemedText>
         </Panel>
-        <View style={{ height: Spacing.four }} />
         <Button label="Назад" onPress={() => router.back()} />
       </View>
     );
   }
 
-  // Копии, доступные в коллекции
   const availableByDef: Record<string, number> = {};
   for (const inst of collection) {
     availableByDef[inst.defId] = (availableByDef[inst.defId] ?? 0) + inst.copies;
@@ -107,19 +99,11 @@ export default function DeckEditorScreen() {
   }
 
   function save() {
-    updateDeck(
-      deck!.id,
-      draft.map((s) => s.instanceId),
-    );
+    updateDeck(deck!.id, draft.map((s) => s.instanceId));
     renameDeck(deck!.id, name);
     router.back();
   }
 
-  function cancel() {
-    router.back();
-  }
-
-  // Группы для отображения в коллекции
   const defGroups = useMemo(() => {
     const map = new Map<string, { defId: string; totalCopies: number; inDeck: number }>();
     for (const inst of collection) {
@@ -142,182 +126,113 @@ export default function DeckEditorScreen() {
   const isReady = deckCount >= DECK_SIZE && deckCount <= DECK_MAX_SIZE;
 
   return (
-    <View style={[styles.root, { backgroundColor: theme.background }]}>
+    <View style={styles.root}>
       <View
         style={[
           styles.topBar,
           {
-            paddingTop: insets.top + Spacing.three,
+            paddingTop: insets.top + Spacing.two,
             borderBottomColor: theme.border,
             backgroundColor: theme.backgroundElement,
           },
         ]}
       >
-        <View style={{ flex: 1 }}>
-          <ThemedText key="editor-label" type="caption" themeColor="textSecondary">
-            Редактор колоды
-          </ThemedText>
-          <ThemedText key={`deck-name-${name}`} type="subtitle">
-            {name}
-          </ThemedText>
-        </View>
+        <ThemedText key={`deck-name-${name}`} type="subtitle" style={{ flex: 1 }} numberOfLines={1}>
+          {name}
+        </ThemedText>
         <ThemedText
           key={`deck-count-${deckCount}`}
           type="subtitle"
-          style={{
-            color: isReady ? theme.success : theme.warning,
-          }}
+          style={{ color: isReady ? theme.success : theme.warning }}
         >
           {deckCount}/{DECK_MAX_SIZE}
         </ThemedText>
       </View>
 
-      <View style={styles.slotsSection}>
-        <ThemedText
-          key="slots-title"
-          type="caption"
-          themeColor="textSecondary"
-          style={styles.sectionTitle}
-        >
-          Колода ({DECK_SIZE}–{DECK_MAX_SIZE})
-        </ThemedText>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.slotsRow}
-        >
-          {Array.from({ length: DECK_MAX_SIZE }).map((_, i) => {
-            const slot = draft[i];
-            if (!slot) {
-              return (
-                <View
-                  key={`empty-slot-${i}`}
-                  style={[
-                    styles.slot,
-                    { borderColor: theme.border, backgroundColor: theme.backgroundElement },
-                  ]}
-                >
-                  <ThemedText
-                    key={`empty-slot-label-${i}`}
-                    type="caption"
-                    themeColor="textSecondary"
-                  >
-                    {i + 1}
-                  </ThemedText>
-                </View>
-              );
-            }
-            const inst = collection.find((c) => c.instanceId === slot.instanceId);
-            const def = inst ? CARD_DEFS[inst.defId] : undefined;
-            if (!def) {
-              return (
-                <View
-                  key={`bad-slot-${slot.token}`}
-                  style={[
-                    styles.slot,
-                    { borderColor: theme.border, backgroundColor: theme.backgroundElement },
-                  ]}
-                />
-              );
-            }
+      {/* Слоты колоды — горизонтальный скролл, карты с иконками */}
+      <ScrollView
+        horizontal
+        style={{ maxHeight: 96 }}
+        contentContainerStyle={styles.slotsRow}
+        showsHorizontalScrollIndicator={false}
+      >
+        {Array.from({ length: DECK_MAX_SIZE }).map((_, i) => {
+          const slot = draft[i];
+          if (!slot) {
             return (
-              <Pressable
-                key={slot.token}
-                onPress={() => removeSlot(slot.token)}
-                style={styles.slotWrap}
-              >
-                <View
-                  style={[
-                    styles.slotFilled,
-                    { backgroundColor: theme.accent, borderColor: theme.accent },
-                  ]}
-                >
-                  <ThemedText
-                    key={`slot-name-${slot.token}`}
-                    type="caption"
-                    style={{ color: theme.accentText, fontWeight: '700' }}
-                    numberOfLines={2}
-                  >
-                    {def.name}
-                  </ThemedText>
-                  <ThemedText
-                    key={`slot-stats-${slot.token}`}
-                    type="caption"
-                    style={{ color: theme.accentText }}
-                  >
-                    ⚔{def.attack} ♥{def.health}
-                  </ThemedText>
-                </View>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      </View>
-
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.collectionContent}>
-        <ThemedText
-          key="collection-title"
-          type="caption"
-          themeColor="textSecondary"
-          style={styles.sectionTitle}
-        >
-          Коллекция
-        </ThemedText>
-        {defGroups.length === 0 && (
-          <Panel>
-            <ThemedText key="empty" type="small" themeColor="textSecondary">
-              Коллекция пуста.
-            </ThemedText>
-          </Panel>
-        )}
-        {defGroups.map(({ defId, totalCopies, inDeck }) => {
-          const def = CARD_DEFS[defId];
-          if (!def) return null;
-          const canAdd = inDeck < totalCopies && draft.length < DECK_MAX_SIZE;
-          return (
-            <Pressable
-              key={defId}
-              onPress={() => addCard(defId)}
-              disabled={!canAdd}
-              style={({ pressed }) => [
-                styles.cardRow,
-                {
-                  backgroundColor: theme.backgroundElement,
-                  borderColor: theme.border,
-                  opacity: canAdd ? (pressed ? 0.8 : 1) : 0.5,
-                },
-              ]}
-            >
-              <View style={{ flex: 1 }}>
-                <ThemedText key={`c-name-${defId}`} type="smallBold">
-                  {def.name}
-                </ThemedText>
-                <ThemedText
-                  key={`c-stats-${defId}`}
-                  type="caption"
-                  themeColor="textSecondary"
-                >
-                  ⚔{def.attack} ♥{def.health} · {def.rarity} · {def.description}
+              <View key={`empty-${i}`} style={[styles.slotEmpty, { borderColor: theme.border }]}>
+                <ThemedText type="caption" themeColor="textSecondary">
+                  {i + 1}
                 </ThemedText>
               </View>
-              <View style={{ alignItems: 'flex-end' }}>
-                <ThemedText key={`c-count-${defId}-${inDeck}`} type="smallBold">
-                  {inDeck}/{totalCopies}
-                </ThemedText>
-                {canAdd && (
-                  <ThemedText
-                    key={`c-plus-${defId}`}
-                    type="caption"
-                    style={{ color: theme.success, fontWeight: '700' }}
-                  >
-                    +
+            );
+          }
+          const inst = collection.find((c) => c.instanceId === slot.instanceId);
+          const def = inst ? CARD_DEFS[inst.defId] : undefined;
+          if (!def) return null;
+          const color = RARITY_COLOR[def.rarity] ?? theme.accent;
+          const iconSource = getCardIcon(def.id);
+          return (
+            <Pressable
+              key={slot.token}
+              onPress={() => removeSlot(slot.token)}
+              style={[styles.slotFilled, { borderColor: color }]}
+            >
+              <View style={[styles.slotIconWrap, { backgroundColor: color + '22' }]}>
+                {iconSource ? (
+                  <Image source={iconSource} style={styles.slotIcon} contentFit="contain" />
+                ) : (
+                  <ThemedText type="caption" style={{ color }}>
+                    {def.name.charAt(0).toUpperCase()}
                   </ThemedText>
                 )}
               </View>
+              <ThemedText
+                type="caption"
+                style={{ fontSize: 8, color: theme.text, fontWeight: '700' }}
+                numberOfLines={1}
+              >
+                {def.name}
+              </ThemedText>
             </Pressable>
           );
         })}
-        <View style={{ height: Spacing.seven }} />
+      </ScrollView>
+
+      {/* Коллекция — сетка CardTile с иконками */}
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={styles.collectionContent}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.grid}>
+          {defGroups.map(({ defId, totalCopies, inDeck }) => {
+            const def = CARD_DEFS[defId];
+            if (!def) return null;
+            const canAdd = inDeck < totalCopies && draft.length < DECK_MAX_SIZE;
+            const inst = collection.find((c) => c.defId === defId);
+            if (!inst) return null;
+            return (
+              <View key={defId} style={styles.gridCell}>
+                <CardTile
+                  card={{ ...inst, copies: totalCopies }}
+                  onPress={() => addCard(defId)}
+                  disabled={!canAdd}
+                />
+                <View
+                  style={[
+                    styles.badgeCount,
+                    { backgroundColor: inDeck > 0 ? theme.accent : theme.backgroundSelected },
+                  ]}
+                >
+                  <ThemedText type="caption" style={{ color: '#fff', fontWeight: '700' }}>
+                    {inDeck}/{totalCopies}
+                  </ThemedText>
+                </View>
+              </View>
+            );
+          })}
+        </View>
       </ScrollView>
 
       <View
@@ -330,7 +245,7 @@ export default function DeckEditorScreen() {
           },
         ]}
       >
-        <Button label="Отмена" variant="ghost" onPress={cancel} style={{ flex: 1 }} />
+        <Button label="Отмена" variant="ghost" onPress={() => router.back()} style={{ flex: 1 }} />
         <Button
           key={`save-${dirty ? 'on' : 'off'}`}
           label="Сохранить"
@@ -348,60 +263,71 @@ const styles = StyleSheet.create({
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: Spacing.four,
-    paddingBottom: Spacing.three,
+    paddingHorizontal: Spacing.three,
+    paddingBottom: Spacing.two,
     borderBottomWidth: 1,
-    gap: Spacing.three,
-  },
-  slotsSection: {
-    paddingTop: Spacing.three,
-  },
-  sectionTitle: {
-    paddingHorizontal: Spacing.four,
-    marginBottom: Spacing.two,
-    fontWeight: '700',
+    gap: Spacing.two,
   },
   slotsRow: {
-    paddingHorizontal: Spacing.four,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two,
     gap: Spacing.two,
-    paddingBottom: Spacing.three,
   },
-  slot: {
-    width: 70,
-    height: 90,
+  slotEmpty: {
+    width: 64,
+    height: 84,
     borderRadius: Radius.md,
     borderWidth: 2,
     borderStyle: 'dashed',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  slotWrap: {},
   slotFilled: {
-    width: 70,
-    height: 90,
+    width: 64,
+    height: 84,
     borderRadius: Radius.md,
     borderWidth: 2,
-    padding: Spacing.one,
+    padding: 2,
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 1,
+    backgroundColor: 'transparent',
   },
+  slotIconWrap: {
+    width: 44,
+    height: 44,
+    borderRadius: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  slotIcon: { width: 40, height: 40 },
   collectionContent: {
-    paddingTop: Spacing.three,
-    paddingHorizontal: Spacing.four,
+    padding: Spacing.three,
     gap: Spacing.two,
   },
-  cardRow: {
+  grid: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.two,
+    justifyContent: 'space-between',
+  },
+  gridCell: { width: '23%', position: 'relative' },
+  badgeCount: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+    borderRadius: 6,
+    minWidth: 26,
     alignItems: 'center',
-    gap: Spacing.three,
-    padding: Spacing.three,
-    borderRadius: Radius.md,
-    borderWidth: 1,
+    pointerEvents: 'none',
   },
   bottomBar: {
     flexDirection: 'row',
     gap: Spacing.two,
-    paddingHorizontal: Spacing.four,
+    paddingHorizontal: Spacing.three,
     paddingTop: Spacing.three,
     borderTopWidth: 1,
   },

@@ -1,76 +1,35 @@
 // src/app/(tabs)/_layout.tsx
 import { Tabs } from 'expo-router';
 import { Image } from 'expo-image';
+import { StyleSheet } from 'react-native';
 import { useTheme } from '@/hooks/use-theme';
+import { ThemedText } from '@/components/themed-text';
+import { getTabIcon } from '@/game/icon-config';
 
-/** Иконка таба: пытается загрузить PNG, если нет — эмодзи */
 function TabIcon({
   focused,
   glyph,
-  source,
+  tabKey,
 }: {
   focused: boolean;
   glyph: string;
-  source: any;
+  tabKey: string;
 }) {
-  const tint = focused ? undefined : 'rgba(255,255,255,0.55)';
-  return (
-    <Image
-      source={source}
-      style={{
-        width: 26,
-        height: 26,
-        opacity: focused ? 1 : 0.55,
-      }}
-      contentFit="contain"
-      // Если файл не найден — expo-image покажет placeholder, но fallback мы не увидим.
-      // Поэтому проще: если файл не найден, рендерим текстом.
-    />
-  );
-}
-
-/** Fallback-иконка на случай, если PNG не найден */
-function FallbackIcon({ glyph, focused }: { glyph: string; focused: boolean }) {
-  const { ThemedText } = require('@/components/themed-text');
-  return (
-    <ThemedText style={{ fontSize: 20, opacity: focused ? 1 : 0.55 }}>{glyph}</ThemedText>
-  );
+  const iconSource = getTabIcon(tabKey);
+  if (iconSource) {
+    return (
+      <Image
+        source={iconSource}
+        style={{ width: 22, height: 22, opacity: focused ? 1 : 0.5 }}
+        contentFit="contain"
+      />
+    );
+  }
+  return <ThemedText style={{ fontSize: 18, opacity: focused ? 1 : 0.5 }}>{glyph}</ThemedText>;
 }
 
 export default function TabsLayout() {
   const theme = useTheme();
-
-  // Требуем иконки. Если файла нет — Metro упадёт с ошибкой.
-  // Чтобы этого не было, оборачиваем require в try/catch через helper.
-  let icons: Record<string, any> = {};
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    icons = {
-      collection: require('@/../assets/icons/tabs/collection.png'),
-      decks: require('@/../assets/icons/tabs/decks.png'),
-      fleet: require('@/../assets/icons/tabs/fleet.png'),
-      map: require('@/../assets/icons/tabs/map.png'),
-      shop: require('@/../assets/icons/tabs/shop.png'),
-    };
-  } catch {
-    icons = {};
-  }
-
-  const hasIcons = Object.keys(icons).length === 5;
-
-  function makeIcon(glyph: string, key: string) {
-    return ({ focused }: { focused: boolean }) =>
-      hasIcons && icons[key] ? (
-        <Image
-          source={icons[key]}
-          style={{ width: 26, height: 26, opacity: focused ? 1 : 0.55 }}
-          contentFit="contain"
-        />
-      ) : (
-        <FallbackIcon glyph={glyph} focused={focused} />
-      );
-  }
-
   return (
     <Tabs
       screenOptions={{
@@ -78,8 +37,12 @@ export default function TabsLayout() {
         tabBarActiveTintColor: theme.accent,
         tabBarInactiveTintColor: theme.textSecondary,
         tabBarStyle: {
-          backgroundColor: theme.backgroundElement,
-          borderTopColor: theme.border,
+          backgroundColor: '#0a1020',
+          borderTopColor: '#1f2937',
+          borderTopWidth: 1,
+        },
+        tabBarLabelStyle: {
+          fontSize: 9,
         },
       }}
     >
@@ -87,37 +50,104 @@ export default function TabsLayout() {
         name="index"
         options={{
           title: 'Коллекция',
-          tabBarIcon: makeIcon('🃏', 'collection'),
+          tabBarLabel: ({ focused, color }) => (
+            <ThemedText
+              style={{
+                fontSize: 9,
+                color,
+                fontWeight: focused ? '700' : '500',
+              }}
+            >
+              Коллекция
+            </ThemedText>
+          ),
+          tabBarIcon: ({ focused }) => (
+            <TabIcon focused={focused} glyph="🃏" tabKey="collection" />
+          ),
         }}
       />
       <Tabs.Screen
         name="decks"
         options={{
           title: 'Колоды',
-          tabBarIcon: makeIcon('📚', 'decks'),
+          tabBarLabel: ({ focused, color }) => (
+            <ThemedText
+              style={{
+                fontSize: 9,
+                color,
+                fontWeight: focused ? '700' : '500',
+              }}
+            >
+              Колоды
+            </ThemedText>
+          ),
+          tabBarIcon: ({ focused }) => (
+            <TabIcon focused={focused} glyph="📚" tabKey="decks" />
+          ),
         }}
       />
       <Tabs.Screen
         name="fleet"
         options={{
           title: 'Флот',
-          tabBarIcon: makeIcon('🚀', 'fleet'),
+          tabBarLabel: ({ focused, color }) => (
+            <ThemedText
+              style={{
+                fontSize: 9,
+                color,
+                fontWeight: focused ? '700' : '500',
+              }}
+            >
+              Флот
+            </ThemedText>
+          ),
+          tabBarIcon: ({ focused }) => (
+            <TabIcon focused={focused} glyph="🚀" tabKey="fleet" />
+          ),
         }}
       />
       <Tabs.Screen
         name="map"
         options={{
           title: 'Карта',
-          tabBarIcon: makeIcon('🗺', 'map'),
+          tabBarLabel: ({ focused, color }) => (
+            <ThemedText
+              style={{
+                fontSize: 9,
+                color,
+                fontWeight: focused ? '700' : '500',
+              }}
+            >
+              Карта
+            </ThemedText>
+          ),
+          tabBarIcon: ({ focused }) => (
+            <TabIcon focused={focused} glyph="🗺" tabKey="map" />
+          ),
         }}
       />
       <Tabs.Screen
         name="shop"
         options={{
           title: 'Магазин',
-          tabBarIcon: makeIcon('🛒', 'shop'),
+          tabBarLabel: ({ focused, color }) => (
+            <ThemedText
+              style={{
+                fontSize: 9,
+                color,
+                fontWeight: focused ? '700' : '500',
+              }}
+            >
+              Магазин
+            </ThemedText>
+          ),
+          tabBarIcon: ({ focused }) => (
+            <TabIcon focused={focused} glyph="🛒" tabKey="shop" />
+          ),
         }}
       />
     </Tabs>
   );
 }
+
+const styles = StyleSheet.create({});

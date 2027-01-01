@@ -1,19 +1,36 @@
 // src/components/shop/boosters-tab.tsx
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Image } from 'expo-image';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { Panel } from '@/components/ui/panel';
 import { Button } from '@/components/ui/button';
 import { ThemedText } from '@/components/themed-text';
 import { useProfileStore } from '@/game/store';
 import { BOOSTER_DEFS, CARD_DEFS } from '@/game/starter-data';
+import { getBoosterIcon } from '@/game/icon-config';
 import type { BoosterRarity } from '@/game/types';
-import { Spacing } from '@/constants/theme';
+import { Radius, Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+
+const BOOSTER_EMOJI: Record<string, string> = {
+  common: '📦',
+  rare: '💎',
+  epic: '✨',
+};
+
+const BOOSTER_COLOR: Record<string, string> = {
+  common: '#94a3b8',
+  rare: '#3b82f6',
+  epic: '#a855f7',
+};
 
 export function BoostersTab() {
+  const theme = useTheme();
   const profile = useProfileStore((s) => s.profile);
   const resources = profile.resources;
   const openBooster = useProfileStore((s) => s.openBooster);
 
+  const [currentIdx, setCurrentIdx] = useState(0);
   const [openedBooster, setOpenedBooster] = useState<{
     rarity: BoosterRarity;
     cards: string[];
@@ -31,14 +48,33 @@ export function BoostersTab() {
     }
   }
 
+  const current = BOOSTER_DEFS[currentIdx];
+  const prevBooster = BOOSTER_DEFS[(currentIdx - 1 + BOOSTER_DEFS.length) % BOOSTER_DEFS.length];
+  const nextBooster = BOOSTER_DEFS[(currentIdx + 1) % BOOSTER_DEFS.length];
+
+  const canAfford = resources.credits >= current.price;
+  const currentColor = BOOSTER_COLOR[current.id] ?? theme.accent;
+  const currentIcon = getBoosterIcon(current.id);
+  const prevIcon = getBoosterIcon(prevBooster.id);
+  const nextIcon = getBoosterIcon(nextBooster.id);
+
+  function prev() {
+    setCurrentIdx((i) => (i - 1 + BOOSTER_DEFS.length) % BOOSTER_DEFS.length);
+    setMessage(null);
+  }
+  function next() {
+    setCurrentIdx((i) => (i + 1) % BOOSTER_DEFS.length);
+    setMessage(null);
+  }
+
   return (
     <>
       <Panel>
-        <ThemedText key="boosters-title" type="subtitle">
+        <ThemedText key="boosters-title" type="smallBold">
           Бустеры
         </ThemedText>
-        <ThemedText key="boosters-info" type="small" themeColor="textSecondary">
-          Покупай паки с картами. Чем реже бустер — тем больше шанс на редкие карты.
+        <ThemedText key="boosters-info" type="caption" themeColor="textSecondary">
+          {current.description}
         </ThemedText>
       </Panel>
 
@@ -50,48 +86,93 @@ export function BoostersTab() {
         </Panel>
       ) : null}
 
-      {BOOSTER_DEFS.map((b) => {
-        const canAfford = resources.credits >= b.price;
-        return (
-          <Panel key={b.id} style={{ gap: Spacing.two }}>
-            <ThemedText key={`b-name-${b.id}`} type="subtitle">
-              {b.name}
-            </ThemedText>
-            <ThemedText key={`b-desc-${b.id}`} type="small" themeColor="textSecondary">
-              {b.description}
-            </ThemedText>
-            <ThemedText key={`b-price-${b.id}`} type="smallBold">
-              ◈ {b.price}
-            </ThemedText>
-            <Button
-              key={`b-buy-${b.id}-${canAfford ? 'on' : 'off'}`}
-              label={canAfford ? 'Купить и открыть' : 'Не хватает кредитов'}
-              disabled={!canAfford}
-              onPress={() => buyBooster(b.id)}
-            />
-          </Panel>
-        );
-      })}
+      {/* 3 карты: prev (маленькая), current (большая), next (маленькая) */}
+      <View style={styles.carousel}>
+        <Pressable
+          onPress={prev}
+          style={[styles.arrowBtn, { backgroundColor: theme.backgroundSelected, borderColor: theme.border }]}
+        >
+          <ThemedText type="subtitle">‹</ThemedText>
+        </Pressable>
 
+        <View style={styles.cardsRow}>
+          {/* Левая (маленькая) */}
+          <View style={[styles.smallCard, { borderColor: BOOSTER_COLOR[prevBooster.id] ?? theme.border, opacity: 0.6 }]}>
+            {prevIcon ? (
+              <Image source={prevIcon} style={styles.smallIcon} contentFit="contain" />
+            ) : (
+              <ThemedText type="title" style={{ fontSize: 28 }}>
+                {BOOSTER_EMOJI[prevBooster.id]}
+              </ThemedText>
+            )}
+          </View>
+
+          {/* Центральная (большая) */}
+          <View
+            style={[
+              styles.bigCard,
+              { backgroundColor: currentColor + '22', borderColor: currentColor },
+            ]}
+          >
+            {currentIcon ? (
+              <Image source={currentIcon} style={styles.bigIcon} contentFit="contain" />
+            ) : (
+              <ThemedText type="title" style={{ fontSize: 48 }}>
+                {BOOSTER_EMOJI[current.id]}
+              </ThemedText>
+            )}
+            <ThemedText type="caption" style={{ color: currentColor, fontWeight: '700' }}>
+              {current.name}
+            </ThemedText>
+            <ThemedText type="smallBold" style={{ color: theme.text }}>
+              ◈ {current.price}
+            </ThemedText>
+          </View>
+
+          {/* Правая (маленькая) */}
+          <View style={[styles.smallCard, { borderColor: BOOSTER_COLOR[nextBooster.id] ?? theme.border, opacity: 0.6 }]}>
+            {nextIcon ? (
+              <Image source={nextIcon} style={styles.smallIcon} contentFit="contain" />
+            ) : (
+              <ThemedText type="title" style={{ fontSize: 28 }}>
+                {BOOSTER_EMOJI[nextBooster.id]}
+              </ThemedText>
+            )}
+          </View>
+        </View>
+
+        <Pressable
+          onPress={next}
+          style={[styles.arrowBtn, { backgroundColor: theme.backgroundSelected, borderColor: theme.border }]}
+        >
+          <ThemedText type="subtitle">›</ThemedText>
+        </Pressable>
+      </View>
+
+      {/* Кнопка «Открыть» */}
+      <Button
+        key={`b-buy-${current.id}-${canAfford ? 'on' : 'off'}`}
+        label={canAfford ? `Открыть (◈ ${current.price})` : `Не хватает (нужно ${current.price})`}
+        disabled={!canAfford}
+        onPress={() => buyBooster(current.id)}
+      />
+
+      {/* Результат открытия */}
       {openedBooster && (
         <Panel style={{ gap: Spacing.two }}>
-          <ThemedText key={`opened-title-${openedBooster.id}`} type="subtitle">
-            Открыт бустер: {BOOSTER_DEFS.find((b) => b.id === openedBooster.rarity)?.name}
+          <ThemedText key={`opened-title-${openedBooster.id}`} type="smallBold">
+            Открыт: {BOOSTER_DEFS.find((b) => b.id === openedBooster.rarity)?.name}
           </ThemedText>
           {openedBooster.cards.map((defId, i) => {
             const def = CARD_DEFS[defId];
             if (!def) return null;
             return (
               <Panel key={`${defId}-${i}-${openedBooster.id}`} style={styles.rewardRow}>
-                <ThemedText key={`reward-name-${defId}-${i}`} type="smallBold">
+                <ThemedText type="caption" style={{ fontWeight: '700' }}>
                   {def.name}
                 </ThemedText>
-                <ThemedText
-                  key={`reward-rarity-${defId}-${i}`}
-                  type="caption"
-                  themeColor="textSecondary"
-                >
-                  ⚔{def.attack} ♥{def.health} · {def.rarity}
+                <ThemedText type="caption" themeColor="textSecondary">
+                  ⚔{def.attack} ♥{def.health}
                 </ThemedText>
               </Panel>
             );
@@ -109,9 +190,56 @@ export function BoostersTab() {
 }
 
 const styles = StyleSheet.create({
+  carousel: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+  },
+  arrowBtn: {
+    width: 36,
+    height: 60,
+    borderRadius: 8,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cardsRow: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.two,
+  },
+  smallCard: {
+    width: 60,
+    height: 90,
+    borderRadius: Radius.md,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  smallIcon: {
+    width: 40,
+    height: 40,
+  },
+  bigCard: {
+    width: 150,
+    height: 190,
+    borderRadius: Radius.xl,
+    borderWidth: 3,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.two,
+    padding: Spacing.two,
+  },
+  bigIcon: {
+    width: 80,
+    height: 80,
+  },
   rewardRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    paddingVertical: Spacing.one,
   },
 });

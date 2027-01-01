@@ -9,12 +9,11 @@ type Props = {
   planets: Planet[];
   currentPlanetId: string;
   flight: Flight | null;
-  /** Прогресс между двумя точками (0..1) — для плавного полёта */
   shipProgress?: number;
-  /** Угол вращения камеры (рад) */
   rotationAngle?: number;
-  /** Колбэк тапа по планете (id) */
+  onRotationChange?: (angle: number) => void;
   onPlanetPress?: (planetId: string) => void;
+  fromPlanetPosition?: { x: number; z: number };
   size?: number;
 };
 
@@ -24,7 +23,9 @@ export function MapScene3D({
   flight,
   shipProgress = 0,
   rotationAngle = 0,
+  onRotationChange,
   onPlanetPress,
+  fromPlanetPosition,
   size = 340,
 }: Props) {
   const sceneRef = useRef<THREE.Scene | null>(null);
@@ -40,16 +41,33 @@ export function MapScene3D({
   const rotationRef = useRef(0);
   const shipProgressRef = useRef(0);
   const glRef = useRef<ExpoWebGLRenderingContext | null>(null);
+  const fromPosRef = useRef<{ x: number; z: number } | undefined>(undefined);
+  const flightRef = useRef<Flight | null>(null);
+  const planetsRef = useRef<Planet[]>(planets);
 
-  // Обновление rotationRef при изменении пропса
+  // Drag state
+  const dragRef = useRef({
+    startX: 0,
+    startY: 0,
+    lastX: 0,
+    moved: false,
+  });
+
   useEffect(() => {
     rotationRef.current = rotationAngle;
   }, [rotationAngle]);
-
-  // Обновление shipProgressRef
   useEffect(() => {
     shipProgressRef.current = shipProgress;
   }, [shipProgress]);
+  useEffect(() => {
+    fromPosRef.current = fromPlanetPosition;
+  }, [fromPlanetPosition]);
+  useEffect(() => {
+    flightRef.current = flight;
+  }, [flight]);
+  useEffect(() => {
+    planetsRef.current = planets;
+  }, [planets]);
 
   const onContextCreate = (gl: ExpoWebGLRenderingContext) => {
     if (readyRef.current) return;
@@ -76,7 +94,6 @@ export function MapScene3D({
     rim.position.set(-6, 4, -8);
     scene.add(rim);
 
-    // Звёзды
     const starCount = 400;
     const starGeo = new THREE.BufferGeometry();
     const positions = new Float32Array(starCount * 3);
@@ -95,7 +112,6 @@ export function MapScene3D({
     const stars = new THREE.Points(starGeo, starMat);
     scene.add(stars);
 
-    // Планеты и станции
     const staticGroup = new THREE.Group();
     scene.add(staticGroup);
     staticGroupRef.current = staticGroup;
@@ -117,7 +133,7 @@ export function MapScene3D({
       });
       const mesh = new THREE.Mesh(geo, mat);
       mesh.position.set(p.position.x, 0, p.position.z);
-      mesh.userData.planetId = p.id; // для Raycaster
+      mesh.userData.planetId = p.id;
       staticGroup.add(mesh);
       planetMeshesRef.current.set(p.id, mesh);
 
@@ -183,15 +199,19 @@ export function MapScene3D({
         });
       }
 
-      // Вращение камеры
       const angle = rotationRef.current;
       const dist = 24;
       camera.position.set(Math.sin(angle) * dist, 16, Math.cos(angle) * dist);
       camera.lookAt(0, 0, -6);
 
-      // Плавный полёт: обновляем позицию корабля
-      if (shipMeshRef.current && flightGroupRef.current) {
-        const { from, to } = computeShipSegment(flight, planets, shipProgressRef.current);
+      const f = flightRef.current;
+      if (shipMeshRef.current && flightGroupRef.current && f) {
+        const { from, to } = computeShipSegment(
+          f,
+          planetsRef.current,
+          shipProgressRef.current,
+          fromPosRef.current,
+        );
         if (from && to) {
           const lerp = shipProgressRef.current;
           const x = from.x + (to.x - from.x) * lerp;
@@ -211,12 +231,23 @@ export function MapScene3D({
     return () => {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
       try {
+        const gl = glRef.current;
+        if (gl) {
+          gl.endFrameEXP?.();
+          const ext = (gl as any).getExtension?.('WEBGL_lose_context');
+          ext?.loseContext?.();
+        }
+      } catch {}
+      try {
         rendererRef.current?.dispose();
       } catch {}
+      rendererRef.current = null;
+      sceneRef.current = null;
+      cameraRef.current = null;
+      readyRef.current = false;
     };
   }, []);
 
-  // Обновление пути и корабля при изменении flight
   useEffect(() => {
     const scene = sceneRef.current;
     if (!scene) return;
@@ -259,7 +290,6 @@ export function MapScene3D({
       group.add(line);
     }
 
-    // Чекпоинты
     flight.path.forEach((cp, idx) => {
       const color = cp.kind === 'enemy' ? 0xef4444 : 0x22c55e;
       const passed = idx < flight.currentCheckpointIdx;
@@ -278,7 +308,6 @@ export function MapScene3D({
       group.add(sphere);
     });
 
-    // Корабль
     const shipMesh = new THREE.Mesh(
       new THREE.BoxGeometry(0.6, 0.3, 0.9),
       new THREE.MeshStandardMaterial({
@@ -289,7 +318,7 @@ export function MapScene3D({
         roughness: 0.3,
       }),
     );
-    const startPos = computeShipSegment(flight, planets, 0);
+    const startPos = computeShipSegment(flight, planets, 0, fromPosRef.current);
     shipMesh.position.set(startPos.from.x, 0.5, startPos.from.z);
     group.add(shipMesh);
     shipMeshRef.current = shipMesh;
@@ -302,12 +331,39 @@ export function MapScene3D({
     };
   }, [flight, planets]);
 
-  // ── Тап по сцене → Raycaster ──
+  // ── Управление: drag + tap ──
+  function onGrant(e: GestureResponderEvent) {
+    dragRef.current = {
+      startX: e.nativeEvent.pageX,
+      startY: e.nativeEvent.pageY,
+      lastX: e.nativeEvent.pageX,
+      moved: false,
+    };
+  }
+  function onMove(e: GestureResponderEvent) {
+    const dx = e.nativeEvent.pageX - dragRef.current.lastX;
+    if (Math.abs(e.nativeEvent.pageX - dragRef.current.startX) > 5) {
+      dragRef.current.moved = true;
+    }
+    dragRef.current.lastX = e.nativeEvent.pageX;
+    if (dragRef.current.moved) {
+      // Вращение — через пропс
+      const newAngle = rotationRef.current + dx * 0.01;
+      rotationRef.current = newAngle;
+      onRotationChange?.(newAngle);
+    }
+  }
+  function onRelease(e: GestureResponderEvent) {
+    if (!dragRef.current.moved) {
+      // Это тап — Raycaster
+      handleTap(e);
+    }
+  }
+
   function handleTap(e: GestureResponderEvent) {
     if (!onPlanetPress) return;
-    const gl = glRef.current;
     const camera = cameraRef.current;
-    if (!gl || !camera) return;
+    if (!camera) return;
 
     const { locationX, locationY } = e.nativeEvent;
     const width = size;
@@ -328,30 +384,20 @@ export function MapScene3D({
   }
 
   return (
-    <View style={[styles.wrap, { width: size, height: size }]}>
-      <GLView
-        style={StyleSheet.absoluteFill}
-        onContextCreate={onContextCreate}
-      />
-      {/* Слой тапов поверх GLView (Raycaster) */}
-      {onPlanetPress && (
-        <View
-          style={StyleSheet.absoluteFill}
-          onStartShouldSetResponder={() => true}
-          onResponderRelease={handleTap}
-        />
-      )}
+    <View
+      style={[styles.wrap, { width: size, height: size }]}
+      onStartShouldSetResponder={() => true}
+      onResponderGrant={onGrant}
+      onResponderMove={onMove}
+      onResponderRelease={onRelease}
+      onResponderTerminate={onRelease}
+    >
+      <GLView style={StyleSheet.absoluteFill} onContextCreate={onContextCreate} />
     </View>
   );
 }
 
-/**
- * Вычислить сегмент (from → to) для текущего полёта и прогресса.
- * - currentCheckpointIdx: -1 = старт (from = текущая планета, to = cp0)
- * - 0..path.length-1: from = cp[i], to = cp[i+1] или планета
- * - path.length: from = cp[last], to = планета
- */
- function computeShipSegment(
+function computeShipSegment(
   flight: Flight,
   planets: Planet[],
   progress: number,

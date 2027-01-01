@@ -11,6 +11,7 @@ import { useTheme } from '@/hooks/use-theme';
 type Props = {
   card: CardInstance;
   onPress?: () => void;
+  disabled?: boolean;
 };
 
 const RARITY_COLOR: Record<string, string> = {
@@ -20,7 +21,7 @@ const RARITY_COLOR: Record<string, string> = {
   common: '#94a3b8',
 };
 
-export function CardTile({ card, onPress }: Props) {
+export function CardTile({ card, onPress, disabled }: Props) {
   const theme = useTheme();
   const def = CARD_DEFS[card.defId];
   if (!def) return null;
@@ -30,9 +31,14 @@ export function CardTile({ card, onPress }: Props) {
   return (
     <Pressable
       onPress={onPress}
-      style={[
+      disabled={disabled}
+      style={({ pressed }) => [
         styles.tile,
-        { backgroundColor: theme.backgroundElement, borderColor: color },
+        {
+          backgroundColor: theme.backgroundElement,
+          borderColor: color,
+          opacity: disabled ? 0.5 : pressed ? 0.8 : 1,
+        },
       ]}
     >
       <View style={[styles.iconWrap, { backgroundColor: color + '22' }]}>
@@ -77,7 +83,7 @@ export function CardTile({ card, onPress }: Props) {
 
 const styles = StyleSheet.create({
   tile: {
-    width: '23%',
+    width: '100%',
     aspectRatio: 3 / 4,
     borderRadius: Radius.md,
     borderWidth: 2,

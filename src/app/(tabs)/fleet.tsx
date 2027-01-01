@@ -8,6 +8,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ShipPreview3D } from '@/components/ship-preview-3d';
 import { ShipUpgradeSheet } from '@/components/ship/ship-upgrade-sheet';
 import { ShipDetailsSheet } from '@/components/ship/ship-details-sheet';
+import { InfoSheet } from '@/components/ui/info-sheet';
 import { shipUpgradeCost, useProfileStore } from '@/game/store';
 import { MAX_SHIP_LEVEL } from '@/game/types';
 import { Radius, Spacing } from '@/constants/theme';
@@ -36,6 +37,7 @@ export default function FleetScreen() {
   const [currentIdx, setCurrentIdx] = useState(0);
   const [showUpgrade, setShowUpgrade] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
+  const [showInfo, setShowInfo] = useState(false);
 
   useEffect(() => {
     if (!activeFlight) return;
@@ -56,7 +58,7 @@ export default function FleetScreen() {
 
   if (ships.length === 0) {
     return (
-      <ScreenShell title="Флот">
+      <ScreenShell onInfoPress={() => setShowInfo(true)}>
         <Panel>
           <ThemedText key="no-ships" type="small" themeColor="textSecondary">
             У тебя нет кораблей.
@@ -81,7 +83,7 @@ export default function FleetScreen() {
   }
 
   return (
-    <ScreenShell title="Флот">
+    <ScreenShell onInfoPress={() => setShowInfo(true)}>
       {activeFlight && flyingTo && (
         <Panel style={{ gap: Spacing.three }}>
           <ThemedText key="flight-title" type="subtitle">
@@ -123,31 +125,22 @@ export default function FleetScreen() {
         </Panel>
       ) : null}
 
-      {/* 3D-сцена */}
+      {/* 3D-сцена — фиксированная высота 300, без бейджа внутри */}
       <Panel style={styles.scenePanel}>
-        <ShipPreview3D
-          key={`ship-${ship.id}-${ship.upgradeLevel}`}
-          shipId={ship.id}
-          level={ship.upgradeLevel}
-          size={280}
-        />
-        <ThemedText key={`ship-name-${ship.id}`} type="subtitle" style={{ textAlign: 'center' }}>
+        <View style={styles.sceneBox}>
+          <ShipPreview3D
+            key={`ship-${ship.id}-${ship.upgradeLevel}`}
+            shipId={ship.id}
+            level={ship.upgradeLevel}
+            size={280}
+          />
+        </View>
+        <ThemedText key={`ship-name-${ship.id}`} type="smallBold" numberOfLines={1}>
           {ship.name}
         </ThemedText>
-        {isActive && (
-          <View style={[styles.activeBadge, { backgroundColor: theme.accent }]}>
-            <ThemedText
-              key={`ship-active-${ship.id}`}
-              type="caption"
-              style={{ color: theme.accentText, fontWeight: '700' }}
-            >
-              АКТИВНЫЙ
-            </ThemedText>
-          </View>
-        )}
       </Panel>
 
-      {/* Кнопки: влево / выбрать / вправо */}
+      {/* Кнопки листания + бейдж «АКТИВНЫЙ» в фиксированной строке */}
       <View style={styles.navRow}>
         <Pressable
           onPress={prevShip}
@@ -161,46 +154,40 @@ export default function FleetScreen() {
             },
           ]}
         >
-          <ThemedText key="nav-left" type="subtitle" style={{ color: theme.text }}>
+          <ThemedText type="subtitle" style={{ color: theme.text }}>
             ‹
           </ThemedText>
         </Pressable>
 
-        {!isActive && !activeFlight ? (
-          <Pressable
-            onPress={() => {
-              setActiveShip(ship.id);
-              setMessage(`Активный корабль: ${ship.name}`);
-            }}
-            style={[
-              styles.selectBtn,
-              { backgroundColor: theme.accent, borderColor: theme.accent },
-            ]}
-          >
-            <ThemedText
-              key={`select-${ship.id}`}
-              type="smallBold"
-              style={{ color: theme.accentText }}
+        <View style={styles.centerSlot}>
+          {isActive ? (
+            <View style={[styles.badgeActive, { backgroundColor: theme.accent }]}>
+              <ThemedText type="caption" style={{ color: theme.accentText, fontWeight: '700' }}>
+                АКТИВНЫЙ
+              </ThemedText>
+            </View>
+          ) : (
+            <Pressable
+              onPress={() => {
+                setActiveShip(ship.id);
+                setMessage(`Активный корабль: ${ship.name}`);
+              }}
+              disabled={!!activeFlight}
+              style={[
+                styles.selectBtn,
+                {
+                  backgroundColor: theme.accent,
+                  borderColor: theme.accent,
+                  opacity: activeFlight ? 0.4 : 1,
+                },
+              ]}
             >
-              Выбрать
-            </ThemedText>
-          </Pressable>
-        ) : (
-          <View
-            style={[
-              styles.selectBtn,
-              { backgroundColor: theme.backgroundElement, borderColor: theme.border },
-            ]}
-          >
-            <ThemedText
-              key={`select-disabled-${ship.id}-${isActive ? 'active' : 'flight'}`}
-              type="smallBold"
-              themeColor="textSecondary"
-            >
-              {isActive ? 'Активен' : 'В полёте'}
-            </ThemedText>
-          </View>
-        )}
+              <ThemedText type="smallBold" style={{ color: theme.accentText }}>
+                {activeFlight ? 'В полёте' : 'Выбрать'}
+              </ThemedText>
+            </Pressable>
+          )}
+        </View>
 
         <Pressable
           onPress={nextShip}
@@ -214,14 +201,14 @@ export default function FleetScreen() {
             },
           ]}
         >
-          <ThemedText key="nav-right" type="subtitle" style={{ color: theme.text }}>
+          <ThemedText type="subtitle" style={{ color: theme.text }}>
             ›
           </ThemedText>
         </Pressable>
       </View>
 
-      {/* Прогресс апгрейда */}
-      <Panel style={{ gap: Spacing.two }}>
+      {/* Прогресс апгрейда — фиксированная высота */}
+      <Panel style={styles.upgradePanel}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
           <ThemedText key={`upg-label-${ship.upgradeLevel}`} type="smallBold">
             Уровень {ship.upgradeLevel}/{MAX_SHIP_LEVEL}
@@ -242,7 +229,6 @@ export default function FleetScreen() {
           )}
         </View>
         <ProgressBar progress={progress} color={atMax ? theme.success : theme.accent} />
-
         <View style={{ flexDirection: 'row', gap: Spacing.two }}>
           <Button
             key={`fleet-upg-${ship.id}-${atMax ? 'max' : canAfford ? 'on' : 'off'}`}
@@ -276,6 +262,18 @@ export default function FleetScreen() {
           setShowUpgrade(true);
         }}
       />
+
+      <InfoSheet visible={showInfo} title="Флот" onClose={() => setShowInfo(false)}>
+        <ThemedText type="small">
+          Листай корабли стрелками ‹ ›. «Выбрать» — сделать активным.
+        </ThemedText>
+        <ThemedText type="small">
+          Улучшение: +2 hp базы, −0.1 расход топлива, +2 резерв колоды за уровень (до 3).
+        </ThemedText>
+        <ThemedText type="small">
+          «Параметры» — полные характеристики корабля.
+        </ThemedText>
+      </InfoSheet>
     </ScreenShell>
   );
 }
@@ -307,19 +305,20 @@ function ProgressBar({ progress, color }: { progress: number; color?: string }) 
 const styles = StyleSheet.create({
   scenePanel: {
     alignItems: 'center',
-    gap: Spacing.three,
-    paddingVertical: Spacing.four,
+    gap: Spacing.two,
+    paddingVertical: Spacing.three,
   },
-  activeBadge: {
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.one,
-    borderRadius: Radius.pill,
+  sceneBox: {
+    width: 280,
+    height: 280,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   navRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
-    justifyContent: 'center',
+    height: 56,
   },
   navBtn: {
     width: 56,
@@ -329,12 +328,27 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  selectBtn: {
+  centerSlot: {
     flex: 1,
+    height: 56,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  selectBtn: {
+    width: '100%',
     height: 56,
     borderRadius: Radius.md,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  badgeActive: {
+    paddingHorizontal: Spacing.four,
+    paddingVertical: Spacing.one,
+    borderRadius: Radius.pill,
+  },
+  upgradePanel: {
+    gap: Spacing.two,
+    minHeight: 140,
   },
 });

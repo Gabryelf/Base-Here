@@ -1,5 +1,5 @@
 // src/components/ui/sheet.tsx
-import { StyleSheet, View, type ViewProps } from 'react-native';
+import { Pressable, StyleSheet, View, type ViewProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -7,26 +7,23 @@ import { useTheme } from '@/hooks/use-theme';
 type SheetProps = ViewProps & {
   visible: boolean;
   onClose?: () => void;
-  /** Если true — карточка по центру, иначе выезжает снизу */
   centered?: boolean;
 };
 
-/**
- * Надёжная замена Modal для RN Web.
- * Рендерит оверлей абсолютно поверх всего, без portal-магии,
- * которая вызывает "removeChild" при закрытии на вебе.
- */
 export function Sheet({ visible, onClose, centered, children, style, ...rest }: SheetProps) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   if (!visible) return null;
-
   return (
-    <View
-      style={[StyleSheet.absoluteFill, styles.backdrop, { backgroundColor: '#000000aa' }]}
-      pointerEvents="auto"
-    >
+    <View style={[StyleSheet.absoluteFill, styles.backdrop, { backgroundColor: '#000000aa' }]}>
+      {/* Клик по фону закрывает */}
+      <Pressable
+        style={StyleSheet.absoluteFill}
+        onPress={onClose}
+      />
+      {/* Контент — поверх. Не перехватывает клик на фон */}
       <View
+        pointerEvents="box-none"
         style={
           centered
             ? styles.center
@@ -37,6 +34,7 @@ export function Sheet({ visible, onClose, centered, children, style, ...rest }: 
         }
       >
         <View
+          pointerEvents="auto"
           style={[
             styles.card,
             centered ? styles.centerCard : { width: '100%', paddingBottom: insets.bottom },

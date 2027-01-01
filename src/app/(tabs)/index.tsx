@@ -6,13 +6,15 @@ import { Panel } from '@/components/ui/panel';
 import { Button } from '@/components/ui/button';
 import { ThemedText } from '@/components/themed-text';
 import { CardTile } from '@/components/card-tile';
+import { CardDetailsSheet } from '@/components/card-details-sheet';
+import { InfoSheet } from '@/components/ui/info-sheet';
 import { useProfileStore } from '@/game/store';
 import { CARD_DEFS, HERO_DEFS } from '@/game/starter-data';
 import { HERO_UNLOCK_COUNT } from '@/game/types';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import type { CardInstance } from '@/game/types';
 
-const MAX_STARS_LOCAL = 5;
 type SubTab = 'collection' | 'hero';
 
 export default function CollectionScreen() {
@@ -23,25 +25,50 @@ export default function CollectionScreen() {
   const activeHeroId = useProfileStore((s) => s.profile.activeHeroId);
   const setActiveHero = useProfileStore((s) => s.setActiveHero);
   const decks = useProfileStore((s) => s.profile.decks);
-
   const [tab, setTab] = useState<SubTab>('collection');
-  const [message, setMessage] = useState<string | null>(null);
-
-  const total = collection.reduce((sum, c) => sum + c.copies, 0);
+  const [selectedCard, setSelectedCard] = useState<CardInstance | null>(null);
+  const [showInfo, setShowInfo] = useState(false);
 
   function handleHeroPress(heroId: string) {
     const hero = heroes.find((h) => h.heroId === heroId);
-    if (!hero) return;
-    if (!hero.unlocked) {
-      setMessage('Герой ещё не открыт. Собери 5 разных карт его редкости.');
-      return;
-    }
+    if (!hero?.unlocked) return;
     setActiveHero(heroId);
-    setMessage(`Активный герой: ${HERO_DEFS.find((h) => h.id === heroId)?.name ?? heroId}`);
   }
 
+  function upgradeSelected() {
+    if (!selectedCard) return;
+    const inst = collection.find((c) => c.instanceId === selectedCard.instanceId);
+    if (!inst) return;
+    if (inst.copies < 2 || resources.equipment < 1 || inst.stars >= 5 || inst.stars === 0) return;
+    useProfileStore.setState((state) => ({
+      profile: {
+        ...state.profile,
+        resources: {
+          ...state.profile.resources,
+          equipment: state.profile.resources.equipment - 1,
+        },
+        collection: state.profile.collection.map((c) =>
+          c.instanceId === selectedCard.instanceId
+            ? { ...c, copies: c.copies - 1, stars: Math.min(5, c.stars + 1) }
+            : c,
+        ),
+      },
+    }));
+    setSelectedCard({ ...selectedCard, copies: inst.copies - 1, stars: Math.min(5, inst.stars + 1) });
+  }
+
+  const selectedInst = selectedCard
+    ? collection.find((c) => c.instanceId === selectedCard.instanceId)
+    : null;
+  const canUpgradeSelected =
+    !!selectedInst &&
+    selectedInst.copies >= 2 &&
+    resources.equipment >= 1 &&
+    selectedInst.stars > 0 &&
+    selectedInst.stars < 5;
+
   return (
-    <ScreenShell title="Коллекция">
+    <ScreenShell onInfoPress={() => setShowInfo(true)}>
       <View style={styles.tabsRow}>
         <Pressable
           onPress={() => setTab('collection')}
@@ -81,54 +108,23 @@ export default function CollectionScreen() {
         </Pressable>
       </View>
 
-      {message ? (
-        <Panel>
-          <ThemedText key={`msg-${message}`} type="small" themeColor="textSecondary">
-            {message}
-          </ThemedText>
-        </Panel>
-      ) : null}
-
       {tab === 'collection' && (
-        <>
-          <Panel>
-            <ThemedText key="total" type="subtitle">
-              Всего карт: {total}
-            </ThemedText>
-            <ThemedText key="hint" type="small" themeColor="textSecondary">
-              За победы в боях карты получают ★. Улучшай их дублями за экипировку (✦).
-            </ThemedText>
-          </Panel>
-          <View style={styles.grid}>
-            {collection.map((c) => (
-              <CardTile key={c.instanceId} card={c} />
-            ))}
-          </View>
-          {collection.length === 0 && (
-            <Panel>
-              <ThemedText key="empty" type="small" themeColor="textSecondary">
-                Коллекция пуста. Купи бустеры в магазине.
-              </ThemedText>
-            </Panel>
-          )}
-        </>
+        <View style={styles.grid}>
+          {collection.map((c) => (
+            <View key={c.instanceId} style={{ width: '23%' }}>
+              <CardTile card={c} onPress={() => setSelectedCard(c)} />
+            </View>
+          ))}
+        </View>
       )}
 
       {tab === 'hero' && (
         <>
-          <Panel>
-            <ThemedText key="hero-info" type="small" themeColor="textSecondary">
-              Герой — капитан, чья колода идёт в бой. У каждого героя своя колода
-              (создаётся автоматически при открытии). Открывается синергией: 5 разных
-              карт одной редкости.
-            </ThemedText>
-          </Panel>
           {HERO_DEFS.map((def) => {
             const state = heroes.find((h) => h.heroId === def.id);
             const unlocked = state?.unlocked ?? false;
             const isActive = activeHeroId === def.id;
             const deck = decks.find((d) => d.heroId === def.id);
-
             const rarityCards = new Set(
               collection
                 .map((c) => CARD_DEFS[c.defId])
@@ -136,12 +132,11 @@ export default function CollectionScreen() {
                 .map((d) => d!.id),
             );
             const progress = Math.min(HERO_UNLOCK_COUNT, rarityCards.size);
-
             return (
               <Panel key={def.id} style={styles.heroPanel}>
                 <View style={styles.heroHeader}>
                   <View style={{ flex: 1 }}>
-                    <ThemedText key={`hero-name-${def.id}`} type="subtitle">
+                    <ThemedText key={`hero-name-${def.id}`} type="smallBold">
                       {def.name}
                       {isActive ? ' · активный' : ''}
                     </ThemedText>
@@ -149,52 +144,42 @@ export default function CollectionScreen() {
                       key={`hero-desc-${def.id}`}
                       type="caption"
                       themeColor="textSecondary"
+                      numberOfLines={1}
                     >
                       {def.description}
                     </ThemedText>
                   </View>
-                  {!unlocked && (
-                    <View style={[styles.lockBadge, { backgroundColor: theme.textSecondary }]}>
-                      <ThemedText type="caption" style={{ color: '#fff', fontWeight: '700' }}>
-                        🔒
-                      </ThemedText>
-                    </View>
-                  )}
+                  {!unlocked && <ThemedText type="caption">🔒</ThemedText>}
                   {isActive && (
-                    <View style={[styles.lockBadge, { backgroundColor: theme.accent }]}>
-                      <ThemedText
-                        type="caption"
-                        style={{ color: theme.accentText, fontWeight: '700' }}
-                      >
+                    <View style={[styles.badge, { backgroundColor: theme.accent }]}>
+                      <ThemedText type="caption" style={{ color: theme.accentText, fontWeight: '700' }}>
                         В БОЙ
                       </ThemedText>
                     </View>
                   )}
                 </View>
-
                 {!unlocked && (
                   <ThemedText
                     key={`hero-progress-${def.id}-${progress}`}
                     type="caption"
                     themeColor="textSecondary"
                   >
-                    Синергия ({def.unlockRarity}): {progress}/{HERO_UNLOCK_COUNT} разных карт
+                    Синергия ({def.unlockRarity}): {progress}/{HERO_UNLOCK_COUNT}
                   </ThemedText>
                 )}
-
                 {unlocked && (
                   <>
                     <ThemedText
                       key={`hero-passive-${def.id}`}
-                      type="small"
+                      type="caption"
                       themeColor="textSecondary"
                     >
                       Пассивка:{' '}
                       {def.passive.type === 'none'
                         ? 'нет'
                         : def.passive.type === 'attack_bonus'
-                          ? `+${def.passive.value} атаки всем аватарам`
-                          : `+${def.passive.value} hp каждой ячейке базы`}
+                          ? `+${def.passive.value} атаки`
+                          : `+${def.passive.value} hp базы`}
                     </ThemedText>
                     {deck && (
                       <ThemedText
@@ -206,19 +191,10 @@ export default function CollectionScreen() {
                         {deck.cardInstanceIds.length < 10 ? '(не готова)' : '(готова)'}
                       </ThemedText>
                     )}
-                    {!deck && (
-                      <ThemedText
-                        key={`hero-no-deck-${def.id}`}
-                        type="caption"
-                        themeColor="textSecondary"
-                      >
-                        Колода ещё не создана — она появится при следующем обновлении.
-                      </ThemedText>
-                    )}
                     {!isActive && (
                       <Button
                         key={`hero-activate-${def.id}`}
-                        label="Сделать активным"
+                        label="Выбрать"
                         variant="secondary"
                         onPress={() => handleHeroPress(def.id)}
                       />
@@ -230,6 +206,26 @@ export default function CollectionScreen() {
           })}
         </>
       )}
+
+      <CardDetailsSheet
+        visible={!!selectedCard}
+        card={selectedCard}
+        onClose={() => setSelectedCard(null)}
+        onUpgrade={canUpgradeSelected ? upgradeSelected : undefined}
+        canUpgrade={canUpgradeSelected}
+      />
+
+      <InfoSheet visible={showInfo} title="Коллекция" onClose={() => setShowInfo(false)}>
+        <ThemedText type="small">
+          Тап по карте — открыть увеличенную карту с описанием и триггерами.
+        </ThemedText>
+        <ThemedText type="small">
+          За победы в боях карты получают ★. Улучшай их дублями за экипировку (✦).
+        </ThemedText>
+        <ThemedText type="small">
+          Герои открываются синергией: 5 разных карт одной редкости.
+        </ThemedText>
+      </InfoSheet>
     </ScreenShell>
   );
 }
@@ -237,12 +233,13 @@ export default function CollectionScreen() {
 const styles = StyleSheet.create({
   tabsRow: {
     flexDirection: 'row',
+    alignItems: 'center',
     gap: Spacing.two,
   },
   tabBtn: {
     flex: 1,
-    paddingVertical: Spacing.three,
-    paddingHorizontal: Spacing.four,
+    paddingVertical: Spacing.two,
+    paddingHorizontal: Spacing.two,
     borderRadius: Radius.md,
     borderWidth: 1,
     alignItems: 'center',
@@ -254,16 +251,17 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   heroPanel: {
-    gap: Spacing.two,
+    gap: Spacing.one,
+    padding: Spacing.three,
   },
   heroHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
   },
-  lockBadge: {
+  badge: {
     paddingHorizontal: Spacing.two,
-    paddingVertical: Spacing.one,
+    paddingVertical: 1,
     borderRadius: 999,
   },
 });

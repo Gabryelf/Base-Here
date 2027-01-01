@@ -1,51 +1,40 @@
 // src/components/screen-shell.tsx
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AppHeader } from '@/components/app-header';
 import { Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
-import { ResourceBar } from './ui/resource-bar';
-import { ThemedText } from './themed-text';
 
 type Props = {
-  title: string;
   children: React.ReactNode;
-  scroll?: boolean;
+  noScroll?: boolean;
+  /** Колбэк для инфо-кнопки в хедере. Если задан — в хедере появится ⓘ */
+  onInfoPress?: () => void;
 };
 
-export function ScreenShell({ title, children, scroll = true }: Props) {
-  const theme = useTheme();
+export function ScreenShell({ children, noScroll, onInfoPress }: Props) {
   const insets = useSafeAreaInsets();
-  const Header = (
-    <View style={[styles.header, { paddingTop: insets.top + Spacing.three }]}>
-      <ThemedText type="title">{title}</ThemedText>
-      <ResourceBar />
-    </View>
-  );
-
-  if (!scroll) {
-    return (
-      <View style={[styles.root, { backgroundColor: theme.background }]}>
-        {Header}
-        <View style={{ flex: 1, padding: Spacing.four }}>{children}</View>
-      </View>
-    );
-  }
-
   return (
-    <View style={[styles.root, { backgroundColor: theme.background }]}>
-      <ScrollView contentContainerStyle={{ paddingBottom: Spacing.seven }}>
-        {Header}
-        <View style={{ padding: Spacing.four, gap: Spacing.four }}>{children}</View>
-      </ScrollView>
+    <View style={styles.root}>
+      <AppHeader onInfoPress={onInfoPress} />
+      {noScroll ? (
+        <View style={[styles.content, { paddingBottom: insets.bottom }]}>{children}</View>
+      ) : (
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + Spacing.four }]}
+          showsVerticalScrollIndicator={false}
+        >
+          {children}
+        </ScrollView>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  header: {
-    paddingHorizontal: Spacing.four,
-    paddingBottom: Spacing.three,
-    gap: Spacing.three,
+  content: {
+    padding: Spacing.three,
+    gap: Spacing.two,
   },
 });
