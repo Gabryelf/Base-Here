@@ -114,3 +114,15 @@
 - **5 мини-игр** → `RaceGame`, `BattleGame`, `MemoryGame`, `DefendGame`, `EscortGame` в `components/minigames/`. Каждая — 2D-оверлей в `Sheet`.
 - **Награды** → `resolveCheckpoint('win')`: кредиты + ресурсы (зависит от события), `'lose'`: −10 кредитов, `'skipped'`: 0.
 - **`completeFlightIfDue`** → не по таймеру, а по `status === 'done'` (все чекпоинты пройдены). `unlock` планеты, `currentPlanetId`.
+
+## v0.2.1 — плавный полёт, прогресс, камера, 3D-тапы, баланс
+- **Корабль «прилипал» к чекпоинту** → `shipProgress` (0..1) + `setInterval` 30мс в `map.tsx`. `computeShipSegment(flight, planets, progress, fromPlanetPosition)` — интерполяция `from + (to − from) * progress`.
+- **Нет прогресс-бара полёта** → `flightProgress = (currentCheckpointIdx + 1 + shipProgress) / totalSegments`. Отображение: «Пройдено X% · Осталось Y%».
+- **Топливо списывалось всё сразу** → `fuelPerSegment = ceil(cost / totalSegments)`. `startFlight` списывает только за старт→cp0. `advanceCheckpoint` — за следующий участок. `fuelSpent` — сумма списанного.
+- **Отмена возвращала 50% от всей стоимости** → возврат `Math.floor(fuelSpent * 0.5)` (от потраченного).
+- **«Чекпоинт 1/3» на старте** → `currentCheckpointIdx: -1` (старт). UI: «Старт → 1/N» → «Чекпоинт 1/N» → … → «Прибытие».
+- **Камера не вращалась** → `rotationAngle` + drag по сцене (`onResponderMove`). Камера: `(sin·24, 16, cos·24)`.
+- **Тапы по 3D-планетам не работали** → `Raycaster` (NDC → луч → `planetMeshes`). `onPlanetPress(planetId)` → `setSelected(planet)`.
+- **Мини-игры слишком сложные/простые** → баланс (см. ROADMAP).
+- **`completeFlightIfDue` не переводил в `at_checkpoint`** → добавлены проверки `Date.now() >= arrivesAt` для промежуточных чекпоинтов и для последнего (перевод в `done`).
+- **`Flight` не имел `totalSegments` / `fuelPerSegment`** → добавлены поля. Миграция v8→v9.
