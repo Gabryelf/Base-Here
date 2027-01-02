@@ -23,24 +23,24 @@ export const BOOSTER_ICONS: Record<string, any> = {
 };
 
 export const HERO_ICONS: Record<string, any> = {
-  // hero_novice: require('@/../assets/icons/heroes/hero_novice.png'),
-  // hero_tactician: require('@/../assets/icons/heroes/hero_tactician.png'),
-  // hero_general: require('@/../assets/icons/heroes/hero_general.png'),
-  // hero_admiral: require('@/../assets/icons/heroes/hero_admiral.png'),
+  hero_novice: require('@/../assets/icons/heroes/hero_novice_2.png'),
+  hero_tactician: require('@/../assets/icons/heroes/hero_tactician.png'),
+  hero_general: require('@/../assets/icons/heroes/hero_general.png'),
+  hero_admiral: require('@/../assets/icons/heroes/hero_admiral.png'),
 };
 
 export const UI_ICONS: Record<string, any> = {
-  // settings: require('@/../assets/icons/ui/settings.png'),
+  settings: require('@/../assets/icons/ui/settings.png'),
   info: require('@/../assets/icons/ui/info.png'),
   // close: require('@/../assets/icons/ui/close.png'),
   attack: require('@/../assets/icons/ui/attack.png'),
   health: require('@/../assets/icons/ui/health.png'),
   fuel: require('@/../assets/icons/ui/fuel.png'),
-  // food: require('@/../assets/icons/ui/food.png'),
-  // materials: require('@/../assets/icons/ui/materials.png'),
-  // equipment: require('@/../assets/icons/ui/equipment.png'),
-  credits: require('@/../assets/icons/ui/credits.png'),
-  // shield: require('@/../assets/icons/ui/shield.png'),
+  food: require('@/../assets/icons/ui/food.png'),
+  materials: require('@/../assets/icons/ui/materials.png'),
+  equipment: require('@/../assets/icons/ui/equipment.png'),
+  credits: require('@/../assets/icons/ui/coin.png'),
+  shield: require('@/../assets/icons/ui/shield.png'),
   log: require('@/../assets/icons/ui/log.png'),
   surrender: require('@/../assets/icons/ui/surrender.png'),
   end_turn: require('@/../assets/icons/ui/end_turn.png'),
