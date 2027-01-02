@@ -24,6 +24,7 @@ export default function MapScreen() {
   const completeFlightIfDue = useProfileStore((s) => s.completeFlightIfDue);
   const cancelFlight = useProfileStore((s) => s.cancelFlight);
   const [selected, setSelected] = useState<Planet | null>(null);
+  const [focusedId, setFocusedId] = useState<string | null>(null);
   const [showEvent, setShowEvent] = useState(false);
   const [showMinigame, setShowMinigame] = useState(false);
   const [eventOutcome, setEventOutcome] = useState<'win' | 'lose' | null>(null);
@@ -41,10 +42,7 @@ export default function MapScreen() {
   }, [activeFlight, completeFlightIfDue]);
 
   useEffect(() => {
-    if (!activeFlight) {
-      setShipProgress(0);
-      return;
-    }
+    if (!activeFlight) { setShipProgress(0); return; }
     const start = activeFlight.startedAt;
     const arrive = activeFlight.arrivesAt;
     const timer = setInterval(() => {
@@ -65,9 +63,7 @@ export default function MapScreen() {
 
   const flyingTo = activeFlight ? planets.find((p) => p.id === activeFlight.planetId) : null;
   const currentCheckpoint =
-    activeFlight &&
-    activeFlight.currentCheckpointIdx >= 0 &&
-    activeFlight.currentCheckpointIdx < activeFlight.path.length
+    activeFlight && activeFlight.currentCheckpointIdx >= 0 && activeFlight.currentCheckpointIdx < activeFlight.path.length
       ? activeFlight.path[activeFlight.currentCheckpointIdx]
       : null;
   const fromPlanetPosition = planets.find((p) => p.id === currentId)?.position;
@@ -76,27 +72,22 @@ export default function MapScreen() {
   const canPrev = pageIdx > 0;
   const canNext = pageIdx + 3 < planets.length;
 
-  function startMinigame() {
-    setShowEvent(false);
-    setShowMinigame(true);
-  }
+  function startMinigame() { setShowEvent(false); setShowMinigame(true); }
   function finishMinigame(outcome: 'win' | 'lose') {
     setShowMinigame(false);
     setEventOutcome(outcome);
     resolveCheckpoint(outcome);
-    setTimeout(() => {
-      advanceCheckpoint();
-      setEventOutcome(null);
-      setShipProgress(0);
-    }, 1500);
+    setTimeout(() => { advanceCheckpoint(); setEventOutcome(null); setShipProgress(0); }, 1500);
   }
   function skipEvent() {
     setShowEvent(false);
     resolveCheckpoint('skipped');
-    setTimeout(() => {
-      advanceCheckpoint();
-      setShipProgress(0);
-    }, 500);
+    setTimeout(() => { advanceCheckpoint(); setShipProgress(0); }, 500);
+  }
+
+  function focusPlanet(p: Planet) {
+    setFocusedId(p.id);
+    setSelected(p);
   }
 
   const flightProgress = activeFlight
@@ -123,7 +114,6 @@ export default function MapScreen() {
   return (
     <ScreenShell noScroll onInfoPress={() => setShowInfo(true)} tabKey="map">
       <View style={{ flex: 1, gap: Spacing.two }}>
-        {/* Адаптивная 3D-сцена — растянута на всё доступное место */}
         <View style={styles.sceneWrap}>
           <MapScene3D
             planets={planets}
@@ -133,9 +123,10 @@ export default function MapScreen() {
             rotationAngle={rotationAngle}
             onRotationChange={setRotationAngle}
             fromPlanetPosition={fromPlanetPosition}
+            focusedPlanetId={focusedId}
             onPlanetPress={(planetId) => {
               const p = planets.find((x) => x.id === planetId);
-              if (p) setSelected(p);
+              if (p) focusPlanet(p);
             }}
           />
         </View>
@@ -146,9 +137,7 @@ export default function MapScreen() {
               <ThemedText type="smallBold" numberOfLines={1} style={{ flex: 1 }}>
                 ✈ {flyingTo.name}
               </ThemedText>
-              <ThemedText type="caption" themeColor="textSecondary">
-                {checkpointLabel}
-              </ThemedText>
+              <ThemedText type="caption" themeColor="textSecondary">{checkpointLabel}</ThemedText>
             </View>
             <ProgressBar progress={flightProgress} color={theme.accent} />
             <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -168,14 +157,7 @@ export default function MapScreen() {
           <Pressable
             onPress={() => setPageIdx((i) => Math.max(0, i - 1))}
             disabled={!canPrev}
-            style={[
-              styles.arrowBtn,
-              {
-                backgroundColor: theme.backgroundSelected,
-                borderColor: theme.border,
-                opacity: canPrev ? 1 : 0.3,
-              },
-            ]}
+            style={[styles.arrowBtn, { backgroundColor: theme.backgroundSelected, borderColor: theme.border, opacity: canPrev ? 1 : 0.3 }]}
           >
             <ThemedText type="subtitle">‹</ThemedText>
           </Pressable>
@@ -187,7 +169,7 @@ export default function MapScreen() {
                 planet={p}
                 isCurrent={p.id === currentId}
                 isFlyingTo={activeFlight?.planetId === p.id}
-                onPress={() => setSelected(p)}
+                onPress={() => focusPlanet(p)}
               />
             ))}
           </View>
@@ -195,56 +177,29 @@ export default function MapScreen() {
           <Pressable
             onPress={() => setPageIdx((i) => Math.min(Math.max(0, planets.length - 3), i + 1))}
             disabled={!canNext}
-            style={[
-              styles.arrowBtn,
-              {
-                backgroundColor: theme.backgroundSelected,
-                borderColor: theme.border,
-                opacity: canNext ? 1 : 0.3,
-              },
-            ]}
+            style={[styles.arrowBtn, { backgroundColor: theme.backgroundSelected, borderColor: theme.border, opacity: canNext ? 1 : 0.3 }]}
           >
             <ThemedText type="subtitle">›</ThemedText>
           </Pressable>
         </View>
       </View>
 
-      <Sheet visible={!!selected} onClose={() => setSelected(null)}>
-        {selected && <PlanetDetails planet={selected} onClose={() => setSelected(null)} />}
+      <Sheet visible={!!selected} onClose={() => { setSelected(null); setFocusedId(null); }}>
+        {selected && <PlanetDetails planet={selected} onClose={() => { setSelected(null); setFocusedId(null); }} />}
       </Sheet>
 
       <InfoSheet visible={showInfo} title="Карта" onClose={() => setShowInfo(false)}>
-        <ThemedText type="small">
-          Потяни сцену — вращение камеры. Тап по планете — выбор.
-        </ThemedText>
-        <ThemedText type="small">
-          В полёте — чекпоинты с событиями. Топливо списывается по мере пролёта. При
-          отмене — 50% возврат.
-        </ThemedText>
-        <ThemedText type="small">Стрелки ‹ › — листать планеты (3 видимых).</ThemedText>
+        <ThemedText type="small">Потяни сцену — вращение камеры. Тап по планете — фокус.</ThemedText>
+        <ThemedText type="small">Возврат на свою колонию — без событий (только ждать). Новый путь — с событиями.</ThemedText>
       </InfoSheet>
 
-      <CheckpointEventSheet
-        visible={showEvent}
-        checkpoint={currentCheckpoint ?? null}
-        onStartGame={startMinigame}
-        onSkip={skipEvent}
-      />
-
-      <MinigameSheet
-        visible={showMinigame}
-        event={currentCheckpoint?.event ?? null}
-        onFinish={finishMinigame}
-      />
+      <CheckpointEventSheet visible={showEvent} checkpoint={currentCheckpoint ?? null} onStartGame={startMinigame} onSkip={skipEvent} />
+      <MinigameSheet visible={showMinigame} event={currentCheckpoint?.event ?? null} onFinish={finishMinigame} />
 
       {eventOutcome && (
         <View pointerEvents="none" style={styles.outcomeOverlay}>
           <Panel>
-            <ThemedText
-              key={`outcome-${eventOutcome}`}
-              type="title"
-              style={{ color: eventOutcome === 'win' ? theme.success : theme.danger }}
-            >
+            <ThemedText key={`outcome-${eventOutcome}`} type="title" style={{ color: eventOutcome === 'win' ? theme.success : theme.danger }}>
               {eventOutcome === 'win' ? 'Успех!' : 'Неудача'}
             </ThemedText>
           </Panel>
@@ -258,51 +213,15 @@ function ProgressBar({ progress, color }: { progress: number; color: string }) {
   const theme = useTheme();
   const p = Math.max(0, Math.min(1, progress));
   return (
-    <View
-      style={{
-        height: 8,
-        borderRadius: 4,
-        backgroundColor: theme.backgroundSelected,
-        overflow: 'hidden',
-      }}
-    >
-      <View
-        style={{
-          height: '100%',
-          width: `${p * 100}%`,
-          backgroundColor: color,
-          borderRadius: 4,
-        }}
-      />
+    <View style={{ height: 8, borderRadius: 4, backgroundColor: theme.backgroundSelected, overflow: 'hidden' }}>
+      <View style={{ height: '100%', width: `${p * 100}%`, backgroundColor: color, borderRadius: 4 }} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  sceneWrap: {
-    flex: 1,
-    minHeight: 260,
-  },
-  cardsWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    height: 120,
-  },
-  arrowBtn: {
-    width: 36,
-    height: 60,
-    borderRadius: 8,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  outcomeOverlay: {
-    position: 'absolute',
-    top: '40%',
-    left: 0,
-    right: 0,
-    alignItems: 'center',
-    zIndex: 2000,
-  },
+  sceneWrap: { flex: 1, minHeight: 260 },
+  cardsWrap: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, height: 120 },
+  arrowBtn: { width: 36, height: 60, borderRadius: 8, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  outcomeOverlay: { position: 'absolute', top: '40%', left: 0, right: 0, alignItems: 'center', zIndex: 2000 },
 });

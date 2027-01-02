@@ -9,17 +9,17 @@ export const TAB_ICONS: Record<string, any> = {
 };
 
 export const TAB_BACKGROUNDS: Record<string, any> = {
-  // collection: require('@/../assets/backgrounds/collection.png'),
-  // decks: require('@/../assets/backgrounds/decks.png'),
-  // fleet: require('@/../assets/backgrounds/fleet.png'),
-  // map: require('@/../assets/backgrounds/map.png'),
-  // shop: require('@/../assets/backgrounds/shop.png'),
+  collection: require('@/../assets/backgrounds/1.jpg'),
+  decks: require('@/../assets/backgrounds/1.jpg'),
+  fleet: require('@/../assets/backgrounds/1.jpg'),
+  map: require('@/../assets/backgrounds/1.jpg'),
+  shop: require('@/../assets/backgrounds/1.jpg'),
 };
 
 export const BOOSTER_ICONS: Record<string, any> = {
-  // common: require('@/../assets/icons/boosters/common.png'),
-  // rare: require('@/../assets/icons/boosters/rare.png'),
-  // epic: require('@/../assets/icons/boosters/epic.png'),
+  common: require('@/../assets/icons/boosters/common.png'),
+  rare: require('@/../assets/icons/boosters/rare.png'),
+  epic: require('@/../assets/icons/boosters/epic.png'),
 };
 
 export const HERO_ICONS: Record<string, any> = {
