@@ -302,5 +302,223 @@ src/
 
 ---
 
+
+
+# Cosmic Colonies — контекст проекта (для разработчика / ИИ)
+
+> Этот файл — «память» проекта. Прочитай целиком перед началом работы.
+> Здесь: идея игры, архитектура, стек, стиль кода, правила безопасности от багов,
+> что сделано, что нет, как работать.
+
+## 🎮 Идея игры
+
+**Коллекционная карточная стратегия о борьбе за колонии в космосе.**
+
+- Игрок — командир отряда. Коллекция карт-аватаров, колоды, герои-капитаны, флот, планеты, колонии.
+- **Бой** — пошаговый, поле **5×5** у каждого (нижняя половина — игрок, верхняя — враг). База из 5 ячеек (по столбцам, 10 hp).
+- **Цель** — уничтожить все 5 ячеек базы противника.
+- **Рука** — 3 карты в начале хода. Выбирается **одна**, кастуется в доступную ячейку. Невыбранные возвращаются в колоду.
+- **Правила каста**: строка 0 (ближняя к базе) — всегда; строка N — если в N-1 занято ≥ 2.
+- **Ходы**: игрок кастует → «Закончить ход» → аватары игрока бьют → бот кастует → аватары бота бьют → новый ход.
+- **Карты — только аватары**: `attack`, `health`, `spell`, `skill`, `priority`, `alternative`, `onSummon`, `onDeath`, `onMove`.
+- **Герои**: один герой — одна колода, пассивка в бою (`attack_bonus`, `base_hp_bonus`). Открывается синергией: 5 разных карт одной редкости.
+- **Экономика**: кредиты, топливо, провизия, материалы, экипировка.
+- **Магазин**: рынок (обмен, скидка +5%/станция) и бустеры (3 редкости).
+- **Планеты**: полёты за топливо (время = distance × 3 сек / сегменты), чекпоинты с мини-играми, колонии (доход кр/ч до 24ч), станции (0..3).
+- **Флот**: корабли, апгрейд за материалы (`shipUpgradeCost(level) = 5 + level*3`, до 3). +2 hp базы, −0.1 расход, +2 резерв за уровень.
+- **Улучшение карт**: ★ за победу; дублями за экипировку (`copies-1`, `stars+1`, `equipment-1`), если `stars > 0` и `< 5` и `copies >= 2`.
+
+## 🛠 Стек
+
+- **Expo SDK 58**, React Native 0.76, TypeScript 5.
+- **expo-router**, **zustand** + **AsyncStorage**, **react-native-web** + **react-dom** + **@expo/metro-runtime**.
+- **expo-image**, **expo-gl**, **three@0.160.0** (`expo-three` НЕ использовать), **@react-native-async-storage/async-storage**, **babel-plugin-module-resolver** (`@/` → `src/`), **react-native-safe-area-context**, **expo-status-bar**.
+- `package.json`: `main: "expo-router/entry"`, `overrides: { "react-dom": "19.3.0" }`, установка с `--legacy-peer-deps`.
+- `tsconfig.json`: `paths: { "@/*": ["src/*"] }`.
+- `babel.config.js`: `module-resolver` alias `@` → `./src`.
+
+## 📁 Архитектура (v0.2.6)
+
+```
+src/
+├── app/
+│   ├── _layout.tsx                # корневой Stack
+│   ├── (tabs)/
+│   │   ├── _layout.tsx            # табы: index, build, fleet, map, shop (+ decks скрыт)
+│   │   ├── index.tsx              # Коллекция (подвкладки: Коллекция / Герой / Колода)
+│   │   ├── build.tsx              # Строительство (заглушка)
+│   │   ├── fleet.tsx              # Флот
+│   │   ├── map.tsx                # Карта
+│   │   ├── shop.tsx               # Магазин
+│   │   └── decks.tsx              # (скрыт, не таб) — можно удалить
+│   ├── battle.tsx                 # бой (тонкий)
+│   └── deck-editor.tsx            # редактор колоды
+├── components/
+│   ├── themed-text.tsx, themed-view.tsx, screen-shell.tsx, app-header.tsx
+│   ├── battle-canvas.tsx, card-tile.tsx, card-details-sheet.tsx, avatar-detail-sheet.tsx
+│   ├── avatar-preview-3d.tsx      # ⚠️ дубль ShipPreview3D (см. «Известные проблемы»)
+│   ├── ship-preview-3d.tsx        # примитивная версия (используется во флоте)
+│   ├── battle/*                   # хедер, футер, рука, база, оверлеи, лог, результат
+│   ├── hero/hero-details-sheet.tsx
+│   ├── map/*                      # checkpoint-event-sheet, map-scene-3d, planet-card, planet-details
+│   ├── minigames/*                # race, battle, memory, defend, escort, minigame-sheet
+│   ├── ship/*                     # ship-details-sheet, ship-upgrade-sheet
+│   ├── shop/*                     # market-tab, boosters-tab, ships-tab
+│   └── ui/                        # button, icon, info-button, info-sheet, panel, resource-bar, sheet
+├── constants/theme.ts
+├── game/
+│   ├── types.ts                   # все типы, константы
+│   ├── starter-data.ts            # CARD_DEFS, BOOSTER_DEFS, HERO_DEFS, SHIP_DEFS, makeStarterProfile
+│   ├── battle-engine.ts           # движок боя (чистые функции)
+│   ├── store.ts                   # zustand + persist
+│   ├── card-icons.ts, icon-config.ts  # статические реестры иконок
+│   ├── map-config.ts, event-engine.ts, ship-configs.ts, ship-builder.ts
+└── hooks/use-theme.ts, use-battle.ts
+```
+
+### assets/
+
+- `assets/icons/tabs/` — collection.png, decks.png, fleet.png, map.png, shop.png, build.png.
+- `assets/icons/ui/` — settings, info, heroes, units, decks, close, attack-2, health-2, fuel, food, materials, equipment, coin, shield, log, surrender, end_turn, build.
+- `assets/icons/heroes/` — hero_novice_2, hero_tactician, hero_general, hero_admiral.
+- `assets/icons/boosters/` — common, rare, epic.
+- `assets/cards/{defId}.png` — иконки карт (статический реестр в `card-icons.ts`).
+- `assets/backgrounds/1.jpg` — фон вкладок.
+- `docs/screens/*.png`, `docs/promo/logo.png` — для README.
+
+## 📝 Стиль кода и правила
+
+### Общее
+- **Только полные файлы** в ответах (или целые функции, если правка точечная).
+- **TypeScript strict**, без `any` (кроме `require('...')` и `Record<string, any>` для иконок).
+- **Функциональные компоненты**, хуки. **Стили** — `StyleSheet.create` в конце файла.
+- **Именование**: `camelCase` / `PascalCase` / `UPPER_SNAKE_CASE`.
+- Язык общения — русский. Кратко, структурированно: Issue → Файлы → Проверка → Что дальше.
+
+### Безопасность от багов (важно!)
+1. **`removeChild` в вебе** — на каждом динамическом `ThemedText` (hp, счётчик, статус, имя) ставить `key={значение}`. React пересоздаёт компонент вместо мутации `<span>`.
+2. **`Modal` не использовать** — только `Sheet` (`src/components/ui/sheet.tsx`).
+3. **`useNativeDriver: false`** везде (веб).
+4. **`key` на `Animated.View`** — не ставить (ломает анимацию). Только на дочерний `ThemedText`.
+5. **`GLView`** — только изолированно (превью), не в динамическом дереве.
+6. **2D-сетка боя** — визуал (`grid`) и тапы (`touchGrid`) разделены.
+7. **Динамический `require`** — не работает. Статические реестры (`card-icons.ts`, `icon-config.ts`).
+8. **`require('...png')` без файла** — Metro падает на сборке. Файл должен существовать.
+9. **`expo-three`** — не ставить.
+10. **`expo-router` `fullScreenModal`** — `router.back()` не работает. `router.replace('/(tabs)/map')`.
+11. **Сохранение колоды** — `updateDeck` режет до `DECK_MAX_SIZE` (30); `setActiveDeck` проверяет `>= DECK_SIZE` (10).
+12. **Редактор колоды** — `DraftSlot { token, instanceId }`, `key={slot.token}`.
+13. **Синтаксис** — `Unexpected token` в конце файла → лишняя `}`.
+14. **Стили на вебе** — `maxWidth: 520` для поля/базы, карты в руке фиксированные.
+
+### Семантика руки (v0.1.4+)
+- В начале хода — 3 карты (`refillHand` до `HAND_SIZE`).
+- Тап по карте — выбор (рука не меняется). Тап по другой — переключение. Тап по той же — снять.
+- **Каст**: выбранная → в сброс, невыбранные → в `drawPile` (перемешаны), рука пустеет.
+- **Конец хода**: если выбрана, но не поставлена — выбор сбрасывается, карта остаётся.
+- В `runEnemyTurn`: рука → в сброс, `refillHand([], drawPile, discardAfter, 3)` → 3 новые.
+
+### Логика боя
+- **`getAvailableRows`**: строка 0 всегда; N — если в N-1 занято ≥ 2.
+- **`canPlaceAt`**: `base[col] > 0`, `field[row][col] === null`, строка доступна.
+- **`pickTarget`**: `{ type: 'base', col }` | `{ type: 'avatar', row, col }` | `null`. Приоритет → альтернатива. `snipe_back` → `baseCol = 2`.
+- **`effectiveAttack`**: `currentAtk` + `+1` за соседа по строке с `damage_aura`.
+- **`resolveAttacks`**: возвращает новые поля, базу, руку, колоду, сброс, урон, смерти, лог. `double_strike` (чётная атака ×2), `aoe_side` (+1 по соседним столбцам), `heal_self` (+1 hp), `unyielding` (1 hp вместо 0).
+- **`processSummonTrigger`**: `repair_base`, `shield_self`, `shield_aura`, `summon_drone_if_alone`.
+- **`processDeathTrigger`**: `return_to_deck`, `draw_random`, `shuffle_from_discard`, `heal_ally`.
+
+### Герои и синергия
+- `HeroDef`: `{ id, name, description, unlockRarity, passive }`.
+- `HeroPassive`: `none` | `attack_bonus` | `base_hp_bonus`.
+- `HeroState` в профиле: `{ heroId, unlocked }`.
+- `checkHeroUnlock()` — 5+ уникальных `defId` по редкости → открытие героя + дефолтная колода.
+- **Стартовые герои**: `hero_novice` (unlocked), остальные — locked.
+- **Пассивка в бою**: `useBattle` берёт `getHeroPassive(activeHeroId)`. `initBattle` — `base_hp_bonus` к `playerBase`; `makeCell` — `attackBonus` к `currentAtk`.
+
+### Модальные окна (v0.2.6 — единое правило)
+- `Sheet` — единственный способ открыть модалку.
+- Бэкдроп на весь экран (`#000000cc`), клик закрывает.
+- Карточка: `width: 90%`, `maxWidth: 480`, `maxHeight: 90%`.
+- Верхняя панель с кнопкой `close` (иконка `close.png`) — всегда, если не `hideClose`.
+- Контент в `ScrollView` (стилизованный скролл, без индикатора), если не помещается.
+- В вызывающих компонентах **не дублировать** кнопку «Закрыть» и не передавать `centered` (всегда центр).
+
+## ✅ Что сделано (v0.2.6)
+
+- Единый стиль модалок (`Sheet` с верхней панелью `close`, 90% область, скролл).
+- Иконки ресурсов ×2 (28px), чипы крупнее.
+- Вкладка «Колода» перенесена в «Коллекцию» (3 подвкладки: Коллекция / Герой / Колода), только иконки.
+- Нижний таб «Колоды» заменён на «Строительство» (`build.tsx` — заглушка для текущей колонии).
+- `README.md` (скриншоты, логотип, история), `INSTRUCTIONS.md` (этот файл).
+
+## ⏳ Что в планах (v0.2.7+)
+
+- **Строительство** — постройки на колонии (механика).
+- Раскачка героя (опыт, уровни, +1 к пассивке).
+- Реальные иконки (PNG) для карт/табов/UI — по мере готовности.
+- Анимация атаки (линия + вспышка) — опционально.
+- Сборка APK (EAS), сервер, онлайн PvP (v0.3.0).
+
+## 🚀 Как продолжить в новом диалоге
+
+1. Прочитай этот файл.
+2. Спроси: «Какую версию делаем?» — если не сказано.
+3. Перед изменениями: структура проекта (`СТРУКТУРА ПРОЕКТА.txt`), `BUGFIXES.md`, `ROADMAP.md`.
+4. **Формат ответа**: Issue для GitHub → полные файлы → проверка → что дальше.
+5. Если что-то падает — читать стек, не гадать.
+6. Известные грабли — см. «Безопасность от багов».
+
+## 🎨 Визуальный стиль
+
+- Тёмная/светлая тема (`useColorScheme`).
+- Цвета: `accent` (синий), `background`, `backgroundElement`, `danger`, `success`, `warning`.
+- Шрифты: системные, mono для кода.
+- Скругления: `Radius.sm (8)`, `md (12)`, `lg (16)`, `xl (24)`, `pill (999)`.
+- Отступы: `Spacing.one (4)` … `Spacing.seven (48)`.
+- Редкости: common серый, rare синий, epic фиолет, legendary золото.
+
+## 📌 Важные детали
+
+- Версия в `PlayerProfile.version` (сейчас `'0.2.5'` → обновить до `'0.2.6'` в `makeStarterProfile`).
+- Миграции: `store.ts` → `persist` → `version` (сейчас 10), `migrate`.
+- `checkHeroUnlock()` — после `openBooster` (и в других местах добавления карт).
+- `setActiveHero` автоматически ставит `activeDeckId`; `setActiveDeck` — `activeHeroId`.
+- `useBattle` берёт `activeDeck` по `profile.activeDeckId`.
+- `BattleCanvas` — `rowsOrder = player ? [4,3,2,1,0] : [0,1,2,3,4]`.
+- `BattleHintOverlay` — `position: absolute, bottom: 0`, `maxHeight: 160`, полупрозрачный.
+- `BattleLogSheet` — `zIndex: 1800`; `BattleResultOverlay` — `2000`; `BattleCastOverlay` — `1500`.
+- `message` в бою — `messageOverlay` (`bottom: insets.bottom + 130`).
+- `damagePopup` — `kind: 'base' | 'avatar'`. Base — в `battle.tsx`; avatar — в `BattleCanvas`.
+
+## ⚠️ Известные проблемы (требуют внимания)
+
+1. **`avatar-preview-3d.tsx`** — содержит копию `ShipPreview3D` (с `buildShipModel`), дублирует `ship-preview-3d.tsx` (там старая примитивная версия). `fleet.tsx` импортирует `ShipPreview3D` из `@/components/ship-preview-3d` — то есть показывает старую модель вместо модульной. **Надо:** переставить импорт во флоте на `@/components/avatar-preview-3d` (или переименовать файлы), удалить дубль.
+2. **`attack-line-overlay.tsx`** — мёртвый код (не импортируется с v0.2.4). Удалить.
+3. **`card-details-sheet.tsx`** — импортировал `ScrollView` (не использовался) — убрано в v0.2.6.
+4. **`escort-game.tsx`** — файл мог обрезаться при копировании (проверь конец файла).
+5. **`planet-details.tsx`** — использует `ship.fuelEfficiency`, `simulateBotWin`, `collectColonyIncome`, `startFlight` — сверить с `store.ts` при правках.
+
+## 🧪 Тестирование
+
+- **Веб**: `npx expo start --clear` → `w` → `http://localhost:8081`.
+- **Expo Go**: QR-код.
+- **Симулятор/эмулятор**: `i` / `a`.
+- После каждого изменения — раздел «Проверка».
+
+## 💬 Как общаться
+
+- Кратко, по делу, структурированно.
+- Только полные файлы (или целые функции).
+- Не гадать — читать стек.
+- Язык — русский.
+
+---
+
+*Последнее обновление: v0.2.6 (единый стиль модалок, крупные иконки ресурсов, вкладка «Строительство», подвкладка «Колода» в коллекции, документация).*
+```
+
+---
+
+
 *Последнее обновление: v0.1.6 (сборка коллекции 4×3, герои, синергия, пассивки героев, рефакторинг map/shop).*
 
