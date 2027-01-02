@@ -643,7 +643,7 @@ export function makeStarterProfile(): PlayerProfile {
     activeShipId: 'ship_scout',
     planets: makeStarterPlanets(),
     currentPlanetId: 'planet_home',
-    version: '0.2.3',
+    version: '0.2.5',
     activeFlight: null,
     colonies: [],
     heroes: makeStarterHeroes(),

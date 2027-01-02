@@ -22,7 +22,6 @@ export function HeroDetailsSheet({ visible, hero, onClose, onActivate }: Props) 
   const heroes = useProfileStore((s) => s.profile.heroes);
   const activeHeroId = useProfileStore((s) => s.profile.activeHeroId);
   const decks = useProfileStore((s) => s.profile.decks);
-  const collection = useProfileStore((s) => s.profile.collection);
 
   if (!hero) return null;
   const state = heroes.find((h) => h.heroId === hero.id);
@@ -40,70 +39,94 @@ export function HeroDetailsSheet({ visible, hero, onClose, onActivate }: Props) 
 
   return (
     <Sheet visible={visible} onClose={onClose} centered>
-      <View style={{ padding: Spacing.four, gap: Spacing.three, alignItems: 'center' }}>
-        <View
-          style={[
-            styles.iconWrap,
-            {
-              borderColor: unlocked ? theme.accent : theme.border,
-              opacity: unlocked ? 1 : 0.4,
-            },
-          ]}
-        >
-          {iconSource ? (
-            <Image source={iconSource} style={styles.icon} contentFit="contain" />
-          ) : (
-            <ThemedText type="title" style={{ fontSize: 60 }}>
-              {unlocked ? '👤' : '🔒'}
-            </ThemedText>
-          )}
+      <View style={styles.root}>
+        <View style={styles.topBar}>
+          <ThemedText type="subtitle" style={{ flex: 1 }} numberOfLines={1}>
+            {hero.name}
+          </ThemedText>
+          <Button label="✕" variant="ghost" onPress={onClose} style={styles.closeBtn} />
         </View>
 
-        <ThemedText key={`hd-name-${hero.id}`} type="subtitle">
-          {hero.name}
-        </ThemedText>
-        <ThemedText key={`hd-desc-${hero.id}`} type="small" themeColor="textSecondary" style={{ textAlign: 'center' }}>
-          {hero.description}
-        </ThemedText>
+        <View style={styles.body}>
+          <View
+            style={[
+              styles.iconWrap,
+              { borderColor: unlocked ? theme.accent : theme.border, opacity: unlocked ? 1 : 0.45 },
+            ]}
+          >
+            {iconSource ? (
+              <Image source={iconSource} style={styles.icon} contentFit="contain" />
+            ) : (
+              <ThemedText type="title" style={{ fontSize: 64 }}>
+                {unlocked ? '👤' : '🔒'}
+              </ThemedText>
+            )}
+          </View>
 
-        <View style={styles.infoBox}>
-          <ThemedText type="caption" themeColor="textSecondary">
-            Пассивка: {passiveDesc}
+          <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'center' }}>
+            {hero.description}
           </ThemedText>
-          {deck && (
+
+          <View style={styles.infoBox}>
             <ThemedText type="caption" themeColor="textSecondary">
-              Колода: {deck.cardInstanceIds.length}/30 {deck.cardInstanceIds.length < 10 ? '(не готова)' : ''}
+              Пассивка: {passiveDesc}
             </ThemedText>
-          )}
-          {!unlocked && (
-            <ThemedText type="caption" style={{ color: theme.warning }}>
-              Не открыт. Собери 5 разных карт редкости «{hero.unlockRarity}».
-            </ThemedText>
-          )}
-        </View>
+            {deck && (
+              <ThemedText type="caption" themeColor="textSecondary">
+                Колода: {deck.cardInstanceIds.length}/30 {deck.cardInstanceIds.length < 10 ? '(не готова)' : ''}
+              </ThemedText>
+            )}
+            {!unlocked && (
+              <ThemedText type="caption" style={{ color: theme.warning }}>
+                Не открыт. Собери 5 разных карт редкости «{hero.unlockRarity}».
+              </ThemedText>
+            )}
+          </View>
 
-        {unlocked && !isActive && (
-          <Button
-            key={`hd-activate-${hero.id}`}
-            label="Нанять"
-            onPress={() => onActivate(hero.id)}
-          />
-        )}
-        {isActive && (
-          <ThemedText type="caption" style={{ color: theme.success, fontWeight: '700' }}>
-            Активный герой
-          </ThemedText>
-        )}
-        <Button label="Закрыть" variant="ghost" onPress={onClose} />
+          {unlocked && !isActive && (
+            <Button label="Нанять" onPress={() => onActivate(hero.id)} style={{ alignSelf: 'stretch' }} />
+          )}
+          {isActive && (
+            <ThemedText type="smallBold" style={{ color: theme.success }}>
+              Активный герой
+            </ThemedText>
+          )}
+          <Button label="Закрыть" variant="ghost" onPress={onClose} style={{ alignSelf: 'stretch' }} />
+        </View>
       </View>
     </Sheet>
   );
 }
 
 const styles = StyleSheet.create({
+  root: {
+    width: '95%',
+    maxWidth: 460,
+    borderRadius: Radius.xl,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: Spacing.three,
+    gap: Spacing.two,
+    borderBottomWidth: 1,
+    borderBottomColor: '#00000022',
+  },
+  closeBtn: {
+    paddingHorizontal: Spacing.two,
+    paddingVertical: Spacing.one,
+    minWidth: 32,
+  },
+  body: {
+    padding: Spacing.four,
+    gap: Spacing.three,
+    alignItems: 'center',
+  },
   iconWrap: {
-    width: 140,
-    height: 140,
+    width: 150,
+    height: 150,
     borderRadius: Radius.xl,
     borderWidth: 2,
     alignItems: 'center',

@@ -32,9 +32,9 @@ export const HERO_ICONS: Record<string, any> = {
 export const UI_ICONS: Record<string, any> = {
   settings: require('@/../assets/icons/ui/settings.png'),
   info: require('@/../assets/icons/ui/info.png'),
-  // close: require('@/../assets/icons/ui/close.png'),
-  attack: require('@/../assets/icons/ui/attack.png'),
-  health: require('@/../assets/icons/ui/health.png'),
+  close: require('@/../assets/icons/ui/close.png'),
+  attack: require('@/../assets/icons/ui/attack-2.png'),
+  health: require('@/../assets/icons/ui/health-2.png'),
   fuel: require('@/../assets/icons/ui/fuel.png'),
   food: require('@/../assets/icons/ui/food.png'),
   materials: require('@/../assets/icons/ui/materials.png'),

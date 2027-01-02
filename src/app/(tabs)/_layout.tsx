@@ -1,7 +1,7 @@
 // src/app/(tabs)/_layout.tsx
 import { Tabs } from 'expo-router';
 import { Image } from 'expo-image';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useTheme } from '@/hooks/use-theme';
 import { ThemedText } from '@/components/themed-text';
 import { getTabIcon } from '@/game/icon-config';
@@ -10,22 +10,30 @@ function TabIcon({
   focused,
   glyph,
   tabKey,
+  label,
+  color,
 }: {
   focused: boolean;
   glyph: string;
   tabKey: string;
+  label: string;
+  color: string;
 }) {
   const iconSource = getTabIcon(tabKey);
-  if (iconSource) {
-    return (
-      <Image
-        source={iconSource}
-        style={{ width: 42, height: 42, opacity: focused ? 1 : 0.55 }}
-        contentFit="contain"
-      />
-    );
-  }
-  return <ThemedText style={{ fontSize: 32, opacity: focused ? 1 : 0.55 }}>{glyph}</ThemedText>;
+  return (
+    <View style={styles.tabIconWrap}>
+      <View style={[styles.tabIconImageWrap, { opacity: focused ? 1 : 0.55 }]}>
+        {iconSource ? (
+          <Image source={iconSource} style={{ width: 54, height: 54 }} contentFit="contain" />
+        ) : (
+          <ThemedText style={{ fontSize: 40 }}>{glyph}</ThemedText>
+        )}
+      </View>
+      <ThemedText style={[styles.tabLabel, { color }]} numberOfLines={1}>
+        {label}
+      </ThemedText>
+    </View>
+  );
 }
 
 export default function TabsLayout() {
@@ -36,79 +44,86 @@ export default function TabsLayout() {
         headerShown: false,
         tabBarActiveTintColor: theme.accent,
         tabBarInactiveTintColor: theme.textSecondary,
+        tabBarShowLabel: false,
         tabBarStyle: {
           backgroundColor: '#0a1020',
           borderTopColor: '#1f2937',
           borderTopWidth: 1,
-          height: 76,
-          paddingTop: 4,
+          height: 90,
+          paddingTop: 8,
           paddingBottom: 4,
         },
-        tabBarLabelStyle: { fontSize: 9 },
       }}
     >
       <Tabs.Screen
         name="index"
         options={{
           title: 'Коллекция',
-          tabBarLabel: ({ focused, color }) => (
-            <ThemedText style={{ fontSize: 9, color, fontWeight: focused ? '700' : '500' }}>
-              Коллекция
-            </ThemedText>
+          tabBarIcon: ({ focused, color }) => (
+            <TabIcon focused={focused} glyph="🃏" tabKey="collection" label="Коллекция" color={color} />
           ),
-          tabBarIcon: ({ focused }) => <TabIcon focused={focused} glyph="🃏" tabKey="collection" />,
         }}
       />
       <Tabs.Screen
         name="decks"
         options={{
           title: 'Колоды',
-          tabBarLabel: ({ focused, color }) => (
-            <ThemedText style={{ fontSize: 9, color, fontWeight: focused ? '700' : '500' }}>
-              Колоды
-            </ThemedText>
+          tabBarIcon: ({ focused, color }) => (
+            <TabIcon focused={focused} glyph="📚" tabKey="decks" label="Колоды" color={color} />
           ),
-          tabBarIcon: ({ focused }) => <TabIcon focused={focused} glyph="📚" tabKey="decks" />,
         }}
       />
       <Tabs.Screen
         name="fleet"
         options={{
           title: 'Флот',
-          tabBarLabel: ({ focused, color }) => (
-            <ThemedText style={{ fontSize: 9, color, fontWeight: focused ? '700' : '500' }}>
-              Флот
-            </ThemedText>
+          tabBarIcon: ({ focused, color }) => (
+            <TabIcon focused={focused} glyph="🚀" tabKey="fleet" label="Флот" color={color} />
           ),
-          tabBarIcon: ({ focused }) => <TabIcon focused={focused} glyph="🚀" tabKey="fleet" />,
         }}
       />
       <Tabs.Screen
         name="map"
         options={{
           title: 'Карта',
-          tabBarLabel: ({ focused, color }) => (
-            <ThemedText style={{ fontSize: 9, color, fontWeight: focused ? '700' : '500' }}>
-              Карта
-            </ThemedText>
+          tabBarIcon: ({ focused, color }) => (
+            <TabIcon focused={focused} glyph="🗺" tabKey="map" label="Карта" color={color} />
           ),
-          tabBarIcon: ({ focused }) => <TabIcon focused={focused} glyph="🗺" tabKey="map" />,
         }}
       />
       <Tabs.Screen
         name="shop"
         options={{
           title: 'Магазин',
-          tabBarLabel: ({ focused, color }) => (
-            <ThemedText style={{ fontSize: 9, color, fontWeight: focused ? '700' : '500' }}>
-              Магазин
-            </ThemedText>
+          tabBarIcon: ({ focused, color }) => (
+            <TabIcon focused={focused} glyph="🛒" tabKey="shop" label="Магазин" color={color} />
           ),
-          tabBarIcon: ({ focused }) => <TabIcon focused={focused} glyph="🛒" tabKey="shop" />,
         }}
       />
     </Tabs>
   );
 }
 
-const styles = StyleSheet.create({});
+const styles = StyleSheet.create({
+  tabIconWrap: {
+    width: 64,
+    height: 74,
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    position: 'relative',
+  },
+  tabIconImageWrap: {
+    position: 'absolute',
+    top: 0,
+    width: 54,
+    height: 54,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    textAlign: 'center',
+    marginBottom: 2,
+  },
+});

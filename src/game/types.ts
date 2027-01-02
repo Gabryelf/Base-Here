@@ -140,33 +140,20 @@ export type PathCheckpoint = {
   passed: boolean;
 };
 
-/**
- * Состояние полёта.
- *
- * currentCheckpointIdx:
- * - -1 — на старте (текущая планета), летит к чекпоинту 0
- * - 0..path.length-1 — на чекпоинте, ждёт события (status 'at_checkpoint')
- * - path.length — на последнем чекпоинте (после события), летит к планете (status 'flying' → 'done')
- *
- * totalSegments = path.length + 1 (старт→cp0, cp0→cp1, ..., cpN→планета).
- * fuelPerSegment — сколько топлива списывается за один участок.
- */
 export type Flight = {
   planetId: string;
   startedAt: number;
   arrivesAt: number;
   fuelSpent: number;
-  /** Всего участков (path.length + 1) */
   totalSegments: number;
-  /** Топливо за один участок */
   fuelPerSegment: number;
   path: PathCheckpoint[];
-  /** -1 = старт, 0..path.length-1 = чекпоинт, path.length = финиш */
   currentCheckpointIdx: number;
   status: 'flying' | 'at_checkpoint' | 'done';
   lastEventResult?: 'win' | 'lose' | 'skipped' | null;
-  /** Флаг — списан ли топливо за текущий участок */
   segmentFuelSpent?: boolean;
+  /** Возврат на свою планету — без событий */
+  noEvents?: boolean;
 };
 
 export type ColonyState = {
@@ -265,12 +252,7 @@ export type BattleState = {
   playerDiscard: string[];
   enemyDiscard: string[];
   winner?: 'player' | 'enemy';
-  rewards?: {
-    credits: number;
-    food: number;
-    fuel: number;
-    stars: number;
-  };
+  rewards?: { credits: number; food: number; fuel: number; stars: number };
   log: BattleLogEntry[];
 };
 
@@ -289,24 +271,18 @@ export const BASE_CELL_HP = 10;
 export const FIELD_SIZE = 5;
 export const HAND_SIZE = 3;
 export const ROW_UNLOCK_THRESHOLD = 2;
-
 export const DECK_SIZE = 10;
 export const DECK_MAX_SIZE = 30;
 export const MAX_DECK_COUNT = 5;
-
 export const COLONY_MAX_HOURS = 24;
 export const FLIGHT_CANCEL_REFUND = 0.5;
 export const SIMULATE_BOT_WIN = true;
-
 export const MARKET_EXCHANGE_RATE = 0.5;
 export const MARKET_DISCOUNT_PER_STATION = 0.05;
 export const MAX_STATION_LEVEL = 3;
-
 export const SHIP_UPGRADE_BASE_COST = 5;
 export const SHIP_UPGRADE_STEP = 3;
 export const MAX_SHIP_LEVEL = 3;
-
 export const HERO_UNLOCK_COUNT = 5;
-
 export const CHECKPOINT_DISTANCE = 10;
 export const MAX_CHECKPOINTS = 4;

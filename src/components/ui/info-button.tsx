@@ -1,15 +1,11 @@
 // src/components/ui/info-button.tsx
 import { Pressable, StyleSheet } from 'react-native';
-import { ThemedText } from '@/components/themed-text';
 import { Icon } from '@/components/ui/icon';
 import { useTheme } from '@/hooks/use-theme';
 
-type Props = {
-  onPress: () => void;
-  size?: number;
-};
+type Props = { onPress: () => void; size?: number };
 
-export function InfoButton({ onPress, size = 18 }: Props) {
+export function InfoButton({ onPress, size = 22 }: Props) {
   const theme = useTheme();
   return (
     <Pressable
@@ -27,9 +23,9 @@ export function InfoButton({ onPress, size = 18 }: Props) {
 
 const styles = StyleSheet.create({
   btn: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',

@@ -51,26 +51,15 @@ function describeTrigger(value: string): string {
 
 function describePriority(p: string): string {
   switch (p) {
-    case 'base':
-      return 'база противника';
-    case 'strongest_avatar':
-      return 'сильнейший аватар врага';
-    case 'weakest_avatar':
-      return 'слабейший аватар врага';
-    case 'random_avatar':
-      return 'случайный аватар врага';
-    default:
-      return p;
+    case 'base': return 'база противника';
+    case 'strongest_avatar': return 'сильнейший аватар врага';
+    case 'weakest_avatar': return 'слабейший аватар врага';
+    case 'random_avatar': return 'случайный аватар врага';
+    default: return p;
   }
 }
 
-export function CardDetailsSheet({
-  visible,
-  card,
-  onClose,
-  onUpgrade,
-  canUpgrade,
-}: Props) {
+export function CardDetailsSheet({ visible, card, onClose, onUpgrade, canUpgrade }: Props) {
   const theme = useTheme();
   if (!card) return null;
   const def = CARD_DEFS[card.defId];
@@ -84,14 +73,11 @@ export function CardDetailsSheet({
   if (def.spell !== 'none') hints.push(`Спел: ${describeTrigger(def.spell)}`);
   if (def.skill !== 'none') hints.push(`Навык: ${describeTrigger(def.skill)}`);
   hints.push(`Цель атаки: ${describePriority(def.priority)}`);
-  if (def.alternative !== def.priority) {
-    hints.push(`Иначе: ${describePriority(def.alternative)}`);
-  }
+  if (def.alternative !== def.priority) hints.push(`Иначе: ${describePriority(def.alternative)}`);
 
   return (
     <Sheet visible={visible} onClose={onClose} centered>
       <View style={styles.root}>
-        {/* Верхняя панель с крестиком */}
         <View style={styles.topBar}>
           <ThemedText key={`cd-title-${def.id}`} type="subtitle" numberOfLines={1} style={{ flex: 1 }}>
             {def.name}
@@ -101,14 +87,8 @@ export function CardDetailsSheet({
           </Pressable>
         </View>
 
-        <ScrollView
-          style={{ flex: 1 }}
-          contentContainerStyle={{ gap: Spacing.three, alignItems: 'center', padding: Spacing.three }}
-        >
-          {/* Большая иконка */}
-          <View
-            style={[styles.iconWrap, { backgroundColor: color + '22', borderColor: color }]}
-          >
+        <View style={styles.body}>
+          <View style={[styles.iconWrap, { backgroundColor: color + '22', borderColor: color }]}>
             {iconSource ? (
               <Image source={iconSource} style={styles.icon} contentFit="contain" />
             ) : (
@@ -118,44 +98,28 @@ export function CardDetailsSheet({
             )}
           </View>
 
-          <ThemedText key={`cd-rarity-${def.id}`} type="caption" style={{ color, fontWeight: '700' }}>
-            {def.rarity.toUpperCase()}
-          </ThemedText>
-
-          {/* Статы */}
           <View style={styles.statsRow}>
             <View style={[styles.statPill, { backgroundColor: theme.danger + '22' }]}>
-              <Icon name="attack" size={16} color={theme.danger} />
-              <ThemedText type="subtitle" style={{ color: theme.danger, fontWeight: '700' }}>
+              <Icon name="attack" size={20} color={theme.danger} />
+              <ThemedText type="title" style={{ color: theme.danger, fontWeight: '700' }}>
                 {def.attack}
               </ThemedText>
             </View>
             <View style={[styles.statPill, { backgroundColor: theme.success + '22' }]}>
-              <Icon name="health" size={16} color={theme.success} />
-              <ThemedText type="subtitle" style={{ color: theme.success, fontWeight: '700' }}>
+              <Icon name="health" size={20} color={theme.success} />
+              <ThemedText type="title" style={{ color: theme.success, fontWeight: '700' }}>
                 {def.health}
               </ThemedText>
             </View>
           </View>
 
-          {/* Описание */}
-          <ThemedText
-            key={`cd-desc-${def.id}`}
-            type="small"
-            themeColor="textSecondary"
-            style={{ textAlign: 'center' }}
-          >
+          <ThemedText key={`cd-desc-${def.id}`} type="small" themeColor="textSecondary" style={{ textAlign: 'center' }}>
             {def.description}
           </ThemedText>
 
-          {/* Триггеры */}
           <View style={styles.hintsBox}>
             {hints.map((h, i) => (
-              <ThemedText
-                key={`cd-hint-${def.id}-${i}`}
-                type="caption"
-                themeColor="textSecondary"
-              >
+              <ThemedText key={`cd-hint-${def.id}-${i}`} type="caption" themeColor="textSecondary">
                 • {h}
               </ThemedText>
             ))}
@@ -166,25 +130,19 @@ export function CardDetailsSheet({
               ★ {card.stars}
             </ThemedText>
           )}
-        </ScrollView>
 
-        {/* Нижняя панель */}
-        <View style={styles.bottomBar}>
-          {onUpgrade && (
-            <Button
-              key={`cd-upgrade-${canUpgrade ? 'on' : 'off'}`}
-              label={canUpgrade ? 'Улучшить ✦1' : 'Улучшить нельзя'}
-              disabled={!canUpgrade}
-              onPress={onUpgrade}
-              style={{ flex: 1 }}
-            />
-          )}
-          <Button
-            label="Закрыть"
-            variant="secondary"
-            onPress={onClose}
-            style={{ flex: 1 }}
-          />
+          <View style={styles.bottomBar}>
+            {onUpgrade && (
+              <Button
+                key={`cd-upgrade-${canUpgrade ? 'on' : 'off'}`}
+                label={canUpgrade ? 'Улучшить ✦1' : 'Улучшить нельзя'}
+                disabled={!canUpgrade}
+                onPress={onUpgrade}
+                style={{ flex: 1 }}
+              />
+            )}
+            <Button label="Закрыть" variant="secondary" onPress={onClose} style={{ flex: 1 }} />
+          </View>
         </View>
       </View>
     </Sheet>
@@ -193,10 +151,8 @@ export function CardDetailsSheet({
 
 const styles = StyleSheet.create({
   root: {
-    height: 560,
-    maxHeight: '92%',
-    width: '100%',
-    maxWidth: 420,
+    width: '95%',
+    maxWidth: 460,
     borderRadius: Radius.xl,
     borderWidth: 1,
     overflow: 'hidden',
@@ -216,9 +172,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: 16,
   },
+  body: {
+    padding: Spacing.four,
+    gap: Spacing.three,
+    alignItems: 'center',
+  },
   iconWrap: {
-    width: 160,
-    height: 160,
+    width: 140,
+    height: 140,
     borderRadius: Radius.xl,
     borderWidth: 2,
     alignItems: 'center',
@@ -226,13 +187,13 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   icon: { width: '100%', height: '100%' },
-  statsRow: { flexDirection: 'row', gap: Spacing.two },
+  statsRow: { flexDirection: 'row', gap: Spacing.three },
   statPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 6,
     paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.one,
+    paddingVertical: Spacing.two,
     borderRadius: Radius.pill,
   },
   hintsBox: {
@@ -245,8 +206,7 @@ const styles = StyleSheet.create({
   bottomBar: {
     flexDirection: 'row',
     gap: Spacing.two,
-    padding: Spacing.three,
-    borderTopWidth: 1,
-    borderTopColor: '#00000022',
+    alignSelf: 'stretch',
+    paddingTop: Spacing.two,
   },
 });

@@ -3,7 +3,7 @@ import { GLView, type ExpoWebGLRenderingContext } from 'expo-gl';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 import * as THREE from 'three';
-import type { Flight, Planet } from '@/game/types';
+import type { Flight, PathCheckpoint, Planet } from '@/game/types';
 
 type Props = {
   planets: Planet[];
@@ -14,8 +14,8 @@ type Props = {
   onRotationChange?: (angle: number) => void;
   onPlanetPress?: (planetId: string) => void;
   fromPlanetPosition?: { x: number; z: number };
-  /** Планета, на которую смотрит камера (по тапу/карточке). */
   focusedPlanetId?: string | null;
+  previewPath?: PathCheckpoint[];
   size?: number;
 };
 
@@ -29,6 +29,7 @@ export function MapScene3D({
   onPlanetPress,
   fromPlanetPosition,
   focusedPlanetId,
+  previewPath = [],
   size = 300,
 }: Props) {
   const sceneRef = useRef<THREE.Scene | null>(null);
@@ -38,6 +39,7 @@ export function MapScene3D({
   const clockRef = useRef<THREE.Clock | null>(null);
   const readyRef = useRef(false);
   const flightGroupRef = useRef<THREE.Group | null>(null);
+  const previewGroupRef = useRef<THREE.Group | null>(null);
   const shipMeshRef = useRef<THREE.Mesh | null>(null);
   const staticGroupRef = useRef<THREE.Group | null>(null);
   const planetMeshesRef = useRef<Map<string, THREE.Mesh>>(new Map());
@@ -47,6 +49,7 @@ export function MapScene3D({
   const fromPosRef = useRef<{ x: number; z: number } | undefined>(undefined);
   const flightRef = useRef<Flight | null>(null);
   const planetsRef = useRef<Planet[]>(planets);
+  const previewRef = useRef<PathCheckpoint[]>(previewPath);
   const sizeRef = useRef(size);
   const focusedRef = useRef<THREE.Vector3 | null>(null);
   const focusTargetRef = useRef<{ x: number; z: number } | null>(null);
@@ -59,13 +62,11 @@ export function MapScene3D({
   useEffect(() => { fromPosRef.current = fromPlanetPosition; }, [fromPlanetPosition]);
   useEffect(() => { flightRef.current = flight; }, [flight]);
   useEffect(() => { planetsRef.current = planets; }, [planets]);
+  useEffect(() => { previewRef.current = previewPath; }, [previewPath]);
   useEffect(() => { sizeRef.current = layoutSize; }, [layoutSize]);
 
   useEffect(() => {
-    if (!focusedPlanetId) {
-      focusTargetRef.current = null;
-      return;
-    }
+    if (!focusedPlanetId) { focusTargetRef.current = null; return; }
     const p = planets.find((x) => x.id === focusedPlanetId);
     if (p) focusTargetRef.current = { x: p.position.x, z: p.position.z };
   }, [focusedPlanetId, planets]);
@@ -121,13 +122,8 @@ export function MapScene3D({
       const radius = p.type === 'station' ? 0.8 : 1.4;
       const geo = p.type === 'station' ? new THREE.OctahedronGeometry(radius) : new THREE.SphereGeometry(radius, 24, 16);
       const mat = new THREE.MeshStandardMaterial({
-        color: p.color,
-        roughness: 0.6,
-        metalness: 0.3,
-        emissive: p.color,
-        emissiveIntensity: p.unlocked ? 0.3 : 0.1,
-        transparent: !p.unlocked,
-        opacity: p.unlocked ? 1 : 0.6,
+        color: p.color, roughness: 0.6, metalness: 0.3, emissive: p.color,
+        emissiveIntensity: p.unlocked ? 0.3 : 0.1, transparent: !p.unlocked, opacity: p.unlocked ? 1 : 0.6,
       });
       const mesh = new THREE.Mesh(geo, mat);
       mesh.position.set(p.position.x, 0, p.position.z);
@@ -175,7 +171,6 @@ export function MapScene3D({
         });
       }
 
-      // Фокус камеры: центр или выбранная планета
       const focus = focusTargetRef.current;
       const angle = rotationRef.current;
       const dist = 24;
@@ -217,13 +212,11 @@ export function MapScene3D({
         if (gl) { gl.endFrameEXP?.(); const ext = (gl as any).getExtension?.('WEBGL_lose_context'); ext?.loseContext?.(); }
       } catch {}
       try { rendererRef.current?.dispose(); } catch {}
-      rendererRef.current = null;
-      sceneRef.current = null;
-      cameraRef.current = null;
-      readyRef.current = false;
+      rendererRef.current = null; sceneRef.current = null; cameraRef.current = null; readyRef.current = false;
     };
   }, []);
 
+  // Полёт — группа с линией, чекпоинтами, кораблём
   useEffect(() => {
     const scene = sceneRef.current;
     if (!scene) return;
@@ -236,7 +229,6 @@ export function MapScene3D({
       shipMeshRef.current = null;
     }
     if (!flight) return;
-
     const group = new THREE.Group();
     scene.add(group);
     flightGroupRef.current = group;
@@ -273,10 +265,50 @@ export function MapScene3D({
     group.add(shipMesh);
     shipMeshRef.current = shipMesh;
 
-    return () => {
-      if (flightGroupRef.current) { scene.remove(flightGroupRef.current); flightGroupRef.current = null; }
-    };
+    return () => { if (flightGroupRef.current) { scene.remove(flightGroupRef.current); flightGroupRef.current = null; } };
   }, [flight, planets]);
+
+  // Предпросмотр пути (без полёта) — линия + чекпоинты, без корабля
+  useEffect(() => {
+    const scene = sceneRef.current;
+    if (!scene) return;
+    if (previewGroupRef.current) {
+      scene.remove(previewGroupRef.current);
+      previewGroupRef.current.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) { obj.geometry.dispose(); (obj.material as THREE.Material).dispose(); }
+      });
+      previewGroupRef.current = null;
+    }
+    if (flight) return; // во время полёта — используется flightGroup
+    if (!previewPath || previewPath.length === 0) return;
+
+    const group = new THREE.Group();
+    scene.add(group);
+    previewGroupRef.current = group;
+
+    // Линия от текущей планеты через чекпоинты к целевой
+    const points: THREE.Vector3[] = [];
+    if (fromPosRef.current) points.push(new THREE.Vector3(fromPosRef.current.x, 0, fromPosRef.current.z));
+    for (const cp of previewPath) points.push(new THREE.Vector3(cp.position.x, 0, cp.position.z));
+    if (points.length >= 2) {
+      const lineGeo = new THREE.BufferGeometry().setFromPoints(points);
+      const lineMat = new THREE.LineBasicMaterial({ color: 0x5b9dff, transparent: true, opacity: 0.55 });
+      group.add(new THREE.Line(lineGeo, lineMat));
+    }
+
+    // Чекпоинты — пульсирующие (просто сферы с opacity)
+    previewPath.forEach((cp) => {
+      const color = cp.kind === 'enemy' ? 0xef4444 : 0x22c55e;
+      const sphere = new THREE.Mesh(
+        new THREE.SphereGeometry(0.25, 12, 8),
+        new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.6, transparent: true, opacity: 0.7 }),
+      );
+      sphere.position.set(cp.position.x, 0.4, cp.position.z);
+      group.add(sphere);
+    });
+
+    return () => { if (previewGroupRef.current) { scene.remove(previewGroupRef.current); previewGroupRef.current = null; } };
+  }, [previewPath, flight]);
 
   function onGrant(e: GestureResponderEvent) {
     dragRef.current = { startX: e.nativeEvent.pageX, startY: e.nativeEvent.pageY, lastX: e.nativeEvent.pageX, moved: false };
@@ -291,18 +323,14 @@ export function MapScene3D({
       onRotationChange?.(newAngle);
     }
   }
-  function onRelease(e: GestureResponderEvent) {
-    if (!dragRef.current.moved) handleTap(e);
-  }
+  function onRelease(e: GestureResponderEvent) { if (!dragRef.current.moved) handleTap(e); }
   function handleTap(e: GestureResponderEvent) {
     if (!onPlanetPress) return;
     const camera = cameraRef.current;
     if (!camera) return;
     const { locationX, locationY } = e.nativeEvent;
-    const w = sizeRef.current;
-    const h = sizeRef.current;
-    const ndcX = (locationX / w) * 2 - 1;
-    const ndcY = -((locationY / h) * 2 - 1);
+    const w = sizeRef.current; const h = sizeRef.current;
+    const ndcX = (locationX / w) * 2 - 1; const ndcY = -((locationY / h) * 2 - 1);
     const raycaster = new THREE.Raycaster();
     raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
     const meshes = Array.from(planetMeshesRef.current.values());

@@ -5,9 +5,7 @@ import { ResourceBar } from '@/components/ui/resource-bar';
 import { InfoButton } from '@/components/ui/info-button';
 import { Spacing } from '@/constants/theme';
 
-type Props = {
-  onInfoPress?: () => void;
-};
+type Props = { onInfoPress?: () => void };
 
 export function AppHeader({ onInfoPress }: Props) {
   const insets = useSafeAreaInsets();
@@ -17,7 +15,7 @@ export function AppHeader({ onInfoPress }: Props) {
         <View style={{ flex: 1 }}>
           <ResourceBar />
         </View>
-        {onInfoPress && <InfoButton onPress={onInfoPress} />}
+        {onInfoPress && <InfoButton onPress={onInfoPress} size={24} />}
       </View>
     </View>
   );

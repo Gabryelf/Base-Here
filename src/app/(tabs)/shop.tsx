@@ -46,7 +46,7 @@ export default function ShopScreen() {
   ];
 
   return (
-    <ScreenShell onInfoPress={() => setShowInfo(true)}>
+    <ScreenShell onInfoPress={() => setShowInfo(true)} tabKey="shop">
       <View style={styles.tabsRow}>
         {tabs.map((t) => {
           const active = tab === t.id;

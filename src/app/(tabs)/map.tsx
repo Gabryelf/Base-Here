@@ -1,5 +1,5 @@
 // src/app/(tabs)/map.tsx
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { ScreenShell } from '@/components/screen-shell';
 import { Panel } from '@/components/ui/panel';
@@ -12,9 +12,10 @@ import { PlanetDetails } from '@/components/map/planet-details';
 import { PlanetCard } from '@/components/map/planet-card';
 import { InfoSheet } from '@/components/ui/info-sheet';
 import { useProfileStore } from '@/game/store';
+import { buildPath } from '@/game/event-engine';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import type { Planet } from '@/game/types';
+import type { Planet, PathCheckpoint } from '@/game/types';
 
 export default function MapScreen() {
   const theme = useTheme();
@@ -25,6 +26,7 @@ export default function MapScreen() {
   const cancelFlight = useProfileStore((s) => s.cancelFlight);
   const [selected, setSelected] = useState<Planet | null>(null);
   const [focusedId, setFocusedId] = useState<string | null>(null);
+  const [previewPath, setPreviewPath] = useState<PathCheckpoint[]>([]);
   const [showEvent, setShowEvent] = useState(false);
   const [showMinigame, setShowMinigame] = useState(false);
   const [eventOutcome, setEventOutcome] = useState<'win' | 'lose' | null>(null);
@@ -41,6 +43,14 @@ export default function MapScreen() {
     return () => clearInterval(timer);
   }, [activeFlight, completeFlightIfDue]);
 
+  // Автопереход на noEvents-полётах (без событий)
+  useEffect(() => {
+    if (!activeFlight) return;
+    if (activeFlight.noEvents && activeFlight.status === 'at_checkpoint') {
+      advanceCheckpoint();
+    }
+  }, [activeFlight, advanceCheckpoint]);
+
   useEffect(() => {
     if (!activeFlight) { setShipProgress(0); return; }
     const start = activeFlight.startedAt;
@@ -55,11 +65,23 @@ export default function MapScreen() {
   }, [activeFlight]);
 
   useEffect(() => {
-    if (activeFlight && activeFlight.status === 'at_checkpoint' && !showEvent && !showMinigame) {
+    if (activeFlight && activeFlight.status === 'at_checkpoint' && !showEvent && !showMinigame && !activeFlight.noEvents) {
       setShowEvent(true);
       setShipProgress(0);
     }
   }, [activeFlight, showEvent, showMinigame]);
+
+  // Предпросмотр пути при выборе планеты (если не в полёте)
+  useEffect(() => {
+    if (activeFlight) { setPreviewPath([]); return; }
+    if (!selected) { setPreviewPath([]); return; }
+    const fromPlanet = planets.find((p) => p.id === currentId);
+    if (!fromPlanet) { setPreviewPath([]); return; }
+    if (selected.id === currentId) { setPreviewPath([]); return; }
+    if (selected.unlocked) { setPreviewPath([]); return; }
+    if (selected.botDefeated) { setPreviewPath([]); return; }
+    setPreviewPath(buildPath(fromPlanet, selected));
+  }, [selected, activeFlight, currentId, planets]);
 
   const flyingTo = activeFlight ? planets.find((p) => p.id === activeFlight.planetId) : null;
   const currentCheckpoint =
@@ -124,6 +146,7 @@ export default function MapScreen() {
             onRotationChange={setRotationAngle}
             fromPlanetPosition={fromPlanetPosition}
             focusedPlanetId={focusedId}
+            previewPath={previewPath}
             onPlanetPress={(planetId) => {
               const p = planets.find((x) => x.id === planetId);
               if (p) focusPlanet(p);
@@ -137,7 +160,9 @@ export default function MapScreen() {
               <ThemedText type="smallBold" numberOfLines={1} style={{ flex: 1 }}>
                 ✈ {flyingTo.name}
               </ThemedText>
-              <ThemedText type="caption" themeColor="textSecondary">{checkpointLabel}</ThemedText>
+              <ThemedText type="caption" themeColor="textSecondary">
+                {activeFlight.noEvents ? 'без событий' : checkpointLabel}
+              </ThemedText>
             </View>
             <ProgressBar progress={flightProgress} color={theme.accent} />
             <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -191,6 +216,7 @@ export default function MapScreen() {
       <InfoSheet visible={showInfo} title="Карта" onClose={() => setShowInfo(false)}>
         <ThemedText type="small">Потяни сцену — вращение камеры. Тап по планете — фокус.</ThemedText>
         <ThemedText type="small">Возврат на свою колонию — без событий (только ждать). Новый путь — с событиями.</ThemedText>
+        <ThemedText type="small">Предпросмотр пути — при выборе новой планеты (до старта полёта).</ThemedText>
       </InfoSheet>
 
       <CheckpointEventSheet visible={showEvent} checkpoint={currentCheckpoint ?? null} onStartGame={startMinigame} onSkip={skipEvent} />
