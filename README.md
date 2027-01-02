@@ -1,8 +1,6 @@
 <div align="center">
 
-<img src="docs/promo/logo.gif" alt="Cosmic Colonies" width="220" />
-
-# Cosmic Colonies
+<img src="docs/promo/logo.gif" alt="Cosmic Colonies" width="600" />
 
 **Коллекционная карточная стратегия о борьбе за колонии в космосе.**
 
