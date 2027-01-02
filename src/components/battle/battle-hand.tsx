@@ -2,6 +2,7 @@
 import { Image } from 'expo-image';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
+import { Icon } from '@/components/ui/icon';
 import { CARD_DEFS } from '@/game/starter-data';
 import { getCardIcon } from '@/game/card-icons';
 import type { CardInstance } from '@/game/types';
@@ -71,12 +72,14 @@ export function BattleHand({ hand, collection, selected, canCast, onPress }: Pro
             >
               {def.name}
             </ThemedText>
-            <View style={{ flexDirection: 'row', gap: 3 }}>
-              <ThemedText type="caption" style={{ fontSize: 9, color: theme.danger, fontWeight: '700' }}>
-                ⚔{def.attack}
+            <View style={{ flexDirection: 'row', gap: 4, alignItems: 'center' }}>
+              <Icon name="attack" size={14} color={theme.danger} />
+              <ThemedText type="caption" style={{ fontSize: 10, color: theme.danger, fontWeight: '700' }}>
+                {def.attack}
               </ThemedText>
-              <ThemedText type="caption" style={{ fontSize: 9, color: theme.success, fontWeight: '700' }}>
-                ♥{def.health}
+              <Icon name="health" size={14} color={theme.success} />
+              <ThemedText type="caption" style={{ fontSize: 10, color: theme.success, fontWeight: '700' }}>
+                {def.health}
               </ThemedText>
             </View>
           </Pressable>
@@ -100,7 +103,7 @@ const styles = StyleSheet.create({
   },
   handCard: {
     width: 88,
-    height: 72,
+    height: 78,
     padding: 2,
     borderRadius: Radius.md,
     borderWidth: 1.5,

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ThemedText } from '@/components/themed-text';
+import { Button } from '@/components/ui/button';
 import type { BattleLogEntry } from '@/game/types';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -34,17 +35,13 @@ export function BattleLogSheet({ visible, log, onClose }: Props) {
 
   useEffect(() => {
     if (!visible) return;
-    const t = setTimeout(() => {
-      scrollRef.current?.scrollToEnd({ animated: false });
-    }, 50);
+    const t = setTimeout(() => scrollRef.current?.scrollToEnd({ animated: false }), 50);
     return () => clearTimeout(t);
   }, [visible, log.length]);
 
   if (!visible) return null;
 
-  const filtered =
-    filter === 'all' ? log : log.filter((e) => e.side === filter);
-
+  const filtered = filter === 'all' ? log : log.filter((e) => e.side === filter);
   const grouped = new Map<number, BattleLogEntry[]>();
   for (const e of filtered) {
     const arr = grouped.get(e.turn) ?? [];
@@ -61,22 +58,11 @@ export function BattleLogSheet({ visible, log, onClose }: Props) {
         { paddingTop: insets.top + Spacing.two, paddingBottom: insets.bottom + Spacing.two },
       ]}
     >
-      <View
-        style={[
-          styles.card,
-          {
-            backgroundColor: theme.background,
-            borderColor: theme.border,
-          },
-        ]}
-      >
+      <View style={[styles.card, { backgroundColor: theme.background, borderColor: theme.border }]}>
         <View
           style={[
             styles.header,
-            {
-              backgroundColor: theme.backgroundElement,
-              borderBottomColor: theme.border,
-            },
+            { backgroundColor: theme.backgroundElement, borderBottomColor: theme.border },
           ]}
         >
           <ThemedText key="log-title" type="subtitle">
@@ -95,7 +81,6 @@ export function BattleLogSheet({ visible, log, onClose }: Props) {
           </Pressable>
         </View>
 
-        {/* Фильтры */}
         <View
           style={[
             styles.filtersRow,
@@ -120,10 +105,7 @@ export function BattleLogSheet({ visible, log, onClose }: Props) {
                 <ThemedText
                   key={`filter-${f}-${active}`}
                   type="caption"
-                  style={{
-                    color: active ? theme.accentText : theme.text,
-                    fontWeight: '700',
-                  }}
+                  style={{ color: active ? theme.accentText : theme.text, fontWeight: '700' }}
                 >
                   {label}
                 </ThemedText>
@@ -163,11 +145,7 @@ export function BattleLogSheet({ visible, log, onClose }: Props) {
                     },
                   ]}
                 >
-                  <ThemedText
-                    key={`entry-text-${entry.id}`}
-                    type="small"
-                    style={{ color: theme.text }}
-                  >
+                  <ThemedText key={`entry-text-${entry.id}`} type="small">
                     {entry.text}
                   </ThemedText>
                 </View>
@@ -175,6 +153,11 @@ export function BattleLogSheet({ visible, log, onClose }: Props) {
             </View>
           ))}
         </ScrollView>
+
+        {/* Дублирующая кнопка «Закрыть» внизу — для надёжности */}
+        <View style={[styles.footer, { borderTopColor: theme.border }]}>
+          <Button label="Закрыть" onPress={onClose} style={{ flex: 1 }} />
+        </View>
       </View>
     </View>
   );
@@ -224,5 +207,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.two,
     borderRadius: 6,
     borderLeftWidth: 3,
+  },
+  footer: {
+    padding: Spacing.three,
+    borderTopWidth: 1,
   },
 });

@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Sheet } from '@/components/ui/sheet';
 import { BattleBaseBar } from './battle-base-bar';
 import { Icon } from '@/components/ui/icon';
-import { Spacing, Radius } from '@/constants/theme';
+import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 type Props = {
@@ -19,6 +19,7 @@ type Props = {
   onOpenLog: () => void;
   onSurrender: () => void;
   onEndTurn: () => void;
+  targetBaseCols?: number[];
 };
 
 export function BattleHeader({
@@ -30,22 +31,14 @@ export function BattleHeader({
   onOpenLog,
   onSurrender,
   onEndTurn,
+  targetBaseCols = [],
 }: Props) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const [showMenu, setShowMenu] = useState(false);
+  const [showSurrenderConfirm, setShowSurrenderConfirm] = useState(false);
 
   return (
-    <View
-      style={[
-        styles.header,
-        {
-          paddingTop: insets.top + Spacing.two,
-          backgroundColor: theme.backgroundElement,
-          borderBottomColor: theme.border,
-        },
-      ]}
-    >
+    <View style={[styles.header, { paddingTop: insets.top + Spacing.two, backgroundColor: theme.backgroundElement, borderBottomColor: theme.border }]}>
       <View style={styles.headerRow}>
         <View style={{ flex: 1 }}>
           <ThemedText key="enemy-label" type="caption" themeColor="textSecondary">
@@ -56,12 +49,27 @@ export function BattleHeader({
           </ThemedText>
         </View>
 
-        {/* Закончить ход — иконка */}
+        <Pressable
+          onPress={onOpenLog}
+          style={[styles.iconBtn, { backgroundColor: theme.backgroundSelected, borderColor: theme.border }]}
+          hitSlop={6}
+        >
+          <Icon name="log" size={18} color={theme.text} />
+        </Pressable>
+
+        <Pressable
+          onPress={() => setShowSurrenderConfirm(true)}
+          style={[styles.iconBtn, { backgroundColor: theme.backgroundSelected, borderColor: theme.border }]}
+          hitSlop={6}
+        >
+          <Icon name="surrender" size={18} color={theme.text} />
+        </Pressable>
+
         <Pressable
           onPress={onEndTurn}
           disabled={phase !== 'player_turn'}
           style={[
-            styles.iconBtn,
+            styles.endTurnBtn,
             {
               backgroundColor: phase === 'player_turn' ? theme.accent : theme.backgroundSelected,
               borderColor: theme.border,
@@ -70,60 +78,30 @@ export function BattleHeader({
           ]}
           hitSlop={6}
         >
-          <Icon
-            name="end_turn"
-            size={18}
-            color={phase === 'player_turn' ? theme.accentText : theme.textSecondary}
-          />
-        </Pressable>
-
-        {/* Настройки — модалка с логом и сдачей */}
-        <Pressable
-          onPress={() => setShowMenu(true)}
-          style={[
-            styles.iconBtn,
-            { backgroundColor: theme.backgroundSelected, borderColor: theme.border },
-          ]}
-          hitSlop={6}
-        >
-          <Icon name="settings" size={18} color={theme.text} />
+          <Icon name="end_turn" size={20} color={phase === 'player_turn' ? theme.accentText : theme.textSecondary} />
+          <ThemedText type="caption" style={{ color: phase === 'player_turn' ? theme.accentText : theme.textSecondary, fontWeight: '700', fontSize: 11 }}>
+            Ход
+          </ThemedText>
         </Pressable>
       </View>
 
-      <BattleBaseBar base={base} />
+      <BattleBaseBar base={base} highlightCols={targetBaseCols} />
 
-      <Sheet visible={showMenu} onClose={() => setShowMenu(false)} centered>
+      <Sheet visible={showSurrenderConfirm} onClose={() => setShowSurrenderConfirm(false)} centered>
         <View style={{ padding: Spacing.four, gap: Spacing.three }}>
-          <ThemedText key="menu-title" type="subtitle">
-            Меню боя
+          <ThemedText key="surrender-title" type="subtitle">Сдаться?</ThemedText>
+          <ThemedText key="surrender-desc" type="small" themeColor="textSecondary">
+            Бой будет завершён. Ты не получишь наград.
           </ThemedText>
           <View style={{ flexDirection: 'row', gap: Spacing.two }}>
+            <Button key="surrender-cancel" label="Отмена" variant="ghost" onPress={() => setShowSurrenderConfirm(false)} style={{ flex: 1 }} />
             <Button
-              key="menu-log"
-              label="Лог боя"
-              onPress={() => {
-                setShowMenu(false);
-                onOpenLog();
-              }}
-              style={{ flex: 1 }}
-            />
-            <Button
-              key="menu-surrender"
+              key="surrender-confirm"
               label="Сдаться"
-              variant="secondary"
-              onPress={() => {
-                setShowMenu(false);
-                onSurrender();
-              }}
-              style={{ flex: 1 }}
+              onPress={() => { setShowSurrenderConfirm(false); onSurrender(); }}
+              style={{ flex: 1, backgroundColor: theme.danger }}
             />
           </View>
-          <Button
-            key="menu-close"
-            label="Закрыть"
-            variant="ghost"
-            onPress={() => setShowMenu(false)}
-          />
         </View>
       </Sheet>
     </View>
@@ -149,5 +127,16 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  endTurnBtn: {
+    height: 40,
+    paddingHorizontal: Spacing.three,
+    borderRadius: 20,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    minWidth: 90,
   },
 });

@@ -20,12 +20,12 @@ function TabIcon({
     return (
       <Image
         source={iconSource}
-        style={{ width: 22, height: 22, opacity: focused ? 1 : 0.5 }}
+        style={{ width: 42, height: 42, opacity: focused ? 1 : 0.55 }}
         contentFit="contain"
       />
     );
   }
-  return <ThemedText style={{ fontSize: 18, opacity: focused ? 1 : 0.5 }}>{glyph}</ThemedText>;
+  return <ThemedText style={{ fontSize: 32, opacity: focused ? 1 : 0.55 }}>{glyph}</ThemedText>;
 }
 
 export default function TabsLayout() {
@@ -40,6 +40,9 @@ export default function TabsLayout() {
           backgroundColor: '#0a1020',
           borderTopColor: '#1f2937',
           borderTopWidth: 1,
+          height: 76,
+          paddingTop: 4,
+          paddingBottom: 4,
         },
         tabBarLabelStyle: { fontSize: 9 },
       }}

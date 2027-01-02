@@ -7,11 +7,11 @@ import { useTheme } from '@/hooks/use-theme';
 
 type Props = {
   base: BaseState;
-  /** Растянуть на ширину родителя (для футера) */
   fill?: boolean;
+  highlightCols?: number[];
 };
 
-export function BattleBaseBar({ base, fill }: Props) {
+export function BattleBaseBar({ base, fill, highlightCols = [] }: Props) {
   const theme = useTheme();
   return (
     <View style={[styles.baseBar, fill ? styles.baseBarFill : styles.baseBarCentered]}>
@@ -25,8 +25,15 @@ export function BattleBaseBar({ base, fill }: Props) {
               : ratio > 0.25
                 ? theme.warning
                 : theme.danger;
+        const highlighted = highlightCols.includes(col);
         return (
-          <View key={col} style={styles.baseCell}>
+          <View
+            key={col}
+            style={[
+              styles.baseCell,
+              highlighted && { borderWidth: 2, borderColor: theme.danger, borderRadius: 6 },
+            ]}
+          >
             <View
               style={[
                 styles.baseCellFill,
@@ -55,13 +62,8 @@ const styles = StyleSheet.create({
     marginTop: Spacing.one,
     width: '100%',
   },
-  baseBarCentered: {
-    maxWidth: 520,
-    alignSelf: 'center',
-  },
-  baseBarFill: {
-    // без maxWidth/alignSelf — растягивается на ширину родителя
-  },
+  baseBarCentered: { maxWidth: 520, alignSelf: 'center' },
+  baseBarFill: {},
   baseCell: {
     flex: 1,
     height: 20,

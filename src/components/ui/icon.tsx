@@ -1,6 +1,6 @@
 // src/components/ui/icon.tsx
 import { Image } from 'expo-image';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text } from 'react-native';
 import { getUiIcon, UI_EMOJI } from '@/game/icon-config';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -11,7 +11,7 @@ type Props = {
 };
 
 /**
- * Иконка: если PNG в реестре — рендерит, иначе — эмодзи-заглушку.
+ * Иконка: PNG из UI_ICONS (если пользователь положил), иначе — эмодзи-заглушка.
  */
 export function Icon({ name, size = 16, color }: Props) {
   const theme = useTheme();
@@ -21,7 +21,7 @@ export function Icon({ name, size = 16, color }: Props) {
   }
   const emoji = UI_EMOJI[name] ?? '·';
   return (
-    <Text style={{ fontSize: size, color: color ?? theme.text, lineHeight: size + 2 }}>
+    <Text style={{ fontSize: size * 0.9, color: color ?? theme.text, lineHeight: size + 4 }}>
       {emoji}
     </Text>
   );

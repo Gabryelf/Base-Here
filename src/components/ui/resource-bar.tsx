@@ -1,9 +1,10 @@
-// src/components/resource-bar.tsx
+// src/components/ui/resource-bar.tsx
 import { StyleSheet, View } from 'react-native';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useResources } from '@/game/store';
-import { ThemedText } from '../themed-text';
+import { ThemedText } from '@/components/themed-text';
+import { Icon } from '@/components/ui/icon';
 
 function Chip({ icon, value, color }: { icon: string; value: number; color: string }) {
   const theme = useTheme();
@@ -14,10 +15,10 @@ function Chip({ icon, value, color }: { icon: string; value: number; color: stri
         { backgroundColor: theme.backgroundElement, borderColor: theme.border },
       ]}
     >
-      <ThemedText style={{ color }} type="smallBold">
-        {icon}
+      <Icon name={icon} size={14} color={color} />
+      <ThemedText type="caption" style={{ fontWeight: '700' }}>
+        {value}
       </ThemedText>
-      <ThemedText type="smallBold">{value}</ThemedText>
     </View>
   );
 }
@@ -27,11 +28,11 @@ export function ResourceBar() {
   const theme = useTheme();
   return (
     <View style={styles.row}>
-      <Chip icon="◈" value={r.credits} color={theme.warning} />
-      <Chip icon="⛽" value={r.fuel} color={theme.accent} />
-      <Chip icon="🍖" value={r.food} color={theme.success} />
-      <Chip icon="⚙" value={r.materials} color={theme.textSecondary} />
-      <Chip icon="✦" value={r.equipment} color={theme.danger} />
+      <Chip icon="credits" value={r.credits} color={theme.warning} />
+      <Chip icon="fuel" value={r.fuel} color={theme.accent} />
+      <Chip icon="food" value={r.food} color={theme.success} />
+      <Chip icon="materials" value={r.materials} color={theme.textSecondary} />
+      <Chip icon="equipment" value={r.equipment} color={theme.danger} />
     </View>
   );
 }
@@ -39,15 +40,15 @@ export function ResourceBar() {
 const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
-    gap: Spacing.two,
+    gap: Spacing.one,
     flexWrap: 'wrap',
   },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.one,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.one,
+    gap: 3,
+    paddingHorizontal: Spacing.two,
+    paddingVertical: 2,
     borderRadius: 999,
     borderWidth: 1,
   },

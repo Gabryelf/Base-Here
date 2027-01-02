@@ -30,47 +30,33 @@ import {
   type DamagePopup,
 } from '@/game/types';
 
-import type { AttackLine } from '@/components/battle/attack-line-overlay';
-
 export function useBattle() {
   const router = useRouter();
-  const { planetId, opponent } = useLocalSearchParams<{
-    planetId: string;
-    opponent?: string;
-  }>();
+  const { planetId, opponent } = useLocalSearchParams<{ planetId: string; opponent?: string }>();
 
   const profile = useProfileStore((s) => s.profile);
   const addResources = useProfileStore((s) => s.addResources);
   const simulateBotWin = useProfileStore((s) => s.simulateBotWin);
   const addStarsToCards = useProfileStore((s) => s.addStarsToCards);
 
-  const [attackLine, setAttackLine] = useState<AttackLine | null>(null);
-
   const activeDeck = profile.decks.find((d) => d.id === profile.activeDeckId);
   const activeShip = profile.ships.find((s) => s.id === profile.activeShipId) ?? profile.ships[0];
-  const activeHeroId = profile.activeHeroId;
-  const heroPassive = getHeroPassive(activeHeroId);
+  const heroPassive = getHeroPassive(profile.activeHeroId);
 
   const [battle, setBattle] = useState<BattleState | null>(null);
   const [selectedCard, setSelectedCard] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [showResult, setShowResult] = useState(false);
   const [showLog, setShowLog] = useState(false);
-  const [inspected, setInspected] = useState<{
-    defId: string;
-    atk: number;
-    hp: number;
-  } | null>(null);
+  const [inspected, setInspected] = useState<{ defId: string; atk: number; hp: number } | null>(null);
   const [castFx, setCastFx] = useState<{ defId: string; id: number } | null>(null);
   const [damagePopup, setDamagePopup] = useState<DamagePopup | null>(null);
   const popupOpacity = useRef(new Animated.Value(0)).current;
   const popupScale = useRef(new Animated.Value(0.5)).current;
-
   const [targetCells, setTargetCells] = useState<Array<{ row: number; col: number }>>([]);
+  const [targetBaseCols, setTargetBaseCols] = useState<number[]>([]);
 
-  const goLobby = useCallback(() => {
-    router.replace('/(tabs)/map');
-  }, [router]);
+  const goLobby = useCallback(() => router.replace('/(tabs)/map'), [router]);
 
   useEffect(() => {
     if (battle) return;
@@ -105,17 +91,17 @@ export function useBattle() {
     popupOpacity.setValue(0);
     popupScale.setValue(0.5);
     Animated.parallel([
-      Animated.timing(popupOpacity, { toValue: 1, duration: 160, useNativeDriver: false }),
+      Animated.timing(popupOpacity, { toValue: 1, duration: 180, useNativeDriver: false }),
       Animated.spring(popupScale, { toValue: 1, friction: 4, useNativeDriver: false }),
     ]).start();
     const t = setTimeout(() => {
       Animated.timing(popupOpacity, {
         toValue: 0,
-        duration: 500,
-        delay: 400,
+        duration: 600,
+        delay: 500,
         useNativeDriver: false,
       }).start(() => setDamagePopup(null));
-    }, 600);
+    }, 900);
     return () => clearTimeout(t);
   }, [damagePopup, popupOpacity, popupScale]);
 
@@ -138,17 +124,10 @@ export function useBattle() {
 
   function runEnemyTurn() {
     if (!battle) return;
-
     const logBatch: BattleLogEntry[] = [];
     const currentTurn = battle.turn;
 
-    const action = botChooseAction(
-      battle.enemyHand,
-      battle.enemyField,
-      battle.enemyBase,
-      profile.collection,
-    );
-
+    const action = botChooseAction(battle.enemyHand, battle.enemyField, battle.enemyBase, profile.collection);
     let newEnemyField = battle.enemyField.map((row) => [...row]);
     let newEnemyHand = [...battle.enemyHand];
     let newEnemyBase = [...battle.enemyBase];
@@ -161,7 +140,6 @@ export function useBattle() {
           const def = CARD_DEFS[inst.defId];
           newEnemyField[action.row][action.col] = cell;
           newEnemyHand = newEnemyHand.filter((id) => id !== action.cardInstanceId);
-
           logBatch.push(
             makeLogEntry({
               turn: currentTurn,
@@ -170,7 +148,6 @@ export function useBattle() {
               text: `Бот ставит ${def?.name ?? '?'} в (${action.row + 1}, ${action.col + 1})`,
             }),
           );
-
           if (def) {
             const summon = processSummonTrigger(
               def,
@@ -185,7 +162,6 @@ export function useBattle() {
             newEnemyField = summon.newField;
             newEnemyBase = summon.newBase;
             newEnemyHand = summon.newHand;
-
             if (def.onSummon !== 'none') {
               logBatch.push(
                 makeLogEntry({
@@ -236,12 +212,7 @@ export function useBattle() {
     } else {
       const playerBaseCol = atkFromEnemy.baseDamageByCol.findIndex((v) => v > 0);
       if (playerBaseCol >= 0) {
-        showDamagePopup(
-          'player',
-          'base',
-          playerBaseCol,
-          atkFromEnemy.baseDamageByCol[playerBaseCol],
-        );
+        showDamagePopup('player', 'base', playerBaseCol, atkFromEnemy.baseDamageByCol[playerBaseCol]);
       } else if (atkFromEnemy.deaths.length > 0) {
         const d = atkFromEnemy.deaths[0];
         showDamagePopup('player', 'avatar', d.col, d.cell.currentHp, d.row);
@@ -313,7 +284,7 @@ export function useBattle() {
     setSelectedCard(selectedCard === cardInstanceId ? null : cardInstanceId);
     setMessage(null);
     setTargetCells([]);
-    setAttackLine(null);
+    setTargetBaseCols([]);
   }
 
   function handleCellPress(row: number, col: number) {
@@ -339,7 +310,6 @@ export function useBattle() {
     const newField = battle.playerField.map((r) => [...r]);
     newField[row][col] = cell;
     const newBase = [...battle.playerBase];
-
     const unselected = battle.playerHand.filter((id) => id !== selectedCard);
     const newDrawPile = shuffle([...battle.drawPile, ...unselected]);
     const newHand: string[] = [];
@@ -356,7 +326,6 @@ export function useBattle() {
     );
 
     setCastFx({ defId: def.id, id: Date.now() });
-
     const logBatch: BattleLogEntry[] = [
       makeLogEntry({
         turn: battle.turn,
@@ -388,55 +357,41 @@ export function useBattle() {
     setSelectedCard(null);
     setMessage(null);
     setTargetCells([]);
+    setTargetBaseCols([]);
   }
 
-  /**
-   * Тап по вражескому аватару.
-   * Показывает 3D-превью и список тех, кто по нему бьёт в этом ходу.
-   */
   function handleCellInfo(cell: BattleCell, row: number, col: number) {
     setInspected({ defId: cell.defId, atk: cell.currentAtk, hp: cell.currentHp });
     if (battle) {
       const names = whoTargetsEnemyCell(row, col);
-      if (names.length > 0) {
-        setMessage(`Бьют по (${row + 1},${col + 1}): ${names.join(', ')}`);
-      } else {
-        setMessage(`По (${row + 1},${col + 1}) никто не бьёт`);
-      }
-    }
-  }
-
-  function handleOwnAvatarPress(row: number, col: number) {
-    if (!battle) return;
-    const cell = battle.playerField[row][col];
-    if (!cell) return;
-    const target = pickTarget(
-      battle.playerField,
-      row,
-      col,
-      battle.enemyBase,
-      battle.enemyField,
-    );
-    if (!target) {
-      setTargetCells([]);
-      setMessage('Цели нет');
-      setAttackLine(null);
-      return;
-    }
-    if (target.type === 'base') {
-      setTargetCells([{ row: 0, col: target.col }]);
-      setMessage(`Цель: база врага (столбец ${target.col + 1})`);
-      setAttackLine({ from: { row, col }, to: { type: 'base', col: target.col } });
-    } else {
-      setTargetCells([{ row: target.row, col: target.col }]);
-      setMessage(`Цель: аватар (${target.row + 1},${target.col + 1})`);
-      setAttackLine({ from: { row, col }, to: { type: 'avatar', row: target.row, col: target.col } });
+      if (names.length > 0) setMessage(`Бьют по (${row + 1},${col + 1}): ${names.join(', ')}`);
+      else setMessage(`По (${row + 1},${col + 1}) никто не бьёт`);
     }
   }
 
   /**
-   * Кто из моих аватаров бьёт по вражеской ячейке (row, col) в этом ходу.
+   * Тап по своему аватару — показать цель атаки.
+   * Красная обводка на вражеской ячейке ИЛИ на столбце базы.
    */
+  function handleOwnAvatarPress(row: number, col: number) {
+    if (!battle) return;
+    const cell = battle.playerField[row][col];
+    if (!cell) return;
+    const target = pickTarget(battle.playerField, row, col, battle.enemyBase, battle.enemyField);
+    if (!target) {
+      setTargetCells([]);
+      setTargetBaseCols([]);
+      return;
+    }
+    if (target.type === 'base') {
+      setTargetCells([]);
+      setTargetBaseCols([target.col]);
+    } else {
+      setTargetCells([{ row: target.row, col: target.col }]);
+      setTargetBaseCols([]);
+    }
+  }
+
   function whoTargetsEnemyCell(row: number, col: number): string[] {
     if (!battle) return [];
     const names: string[] = [];
@@ -461,31 +416,19 @@ export function useBattle() {
     setSelectedCard(null);
     setMessage(null);
     setTargetCells([]);
-    setAttackLine(null);
+    setTargetBaseCols([]);
   }
 
   function finalize(winner: 'player' | 'enemy') {
     if (!battle) return;
     if (winner === 'player') {
       const planet = profile.planets.find((p) => p.id === battle.planetId);
-      const mult =
-        planet?.botDifficulty === 'hard' ? 2 : planet?.botDifficulty === 'normal' ? 1.5 : 1;
-      const rewards = {
-        credits: Math.round(30 * mult),
-        food: 2,
-        fuel: 3,
-        stars: 1,
-      };
+      const mult = planet?.botDifficulty === 'hard' ? 2 : planet?.botDifficulty === 'normal' ? 1.5 : 1;
+      const rewards = { credits: Math.round(30 * mult), food: 2, fuel: 3, stars: 1 };
       addResources({ credits: rewards.credits, food: rewards.food, fuel: rewards.fuel });
-
       const aliveIds: string[] = [];
-      for (const row of battle.playerField) {
-        for (const cell of row) {
-          if (cell) aliveIds.push(cell.cardInstanceId);
-        }
-      }
+      for (const row of battle.playerField) for (const cell of row) if (cell) aliveIds.push(cell.cardInstanceId);
       if (aliveIds.length > 0) addStarsToCards(aliveIds, rewards.stars);
-
       if (battle.opponent === 'bot') simulateBotWin(battle.planetId);
       setBattle({
         ...battle,
@@ -493,12 +436,7 @@ export function useBattle() {
         winner: 'player',
         rewards,
         log: appendLog(battle.log, [
-          makeLogEntry({
-            turn: battle.turn,
-            type: 'winner',
-            side: 'player',
-            text: 'Победа!',
-          }),
+          makeLogEntry({ turn: battle.turn, type: 'winner', side: 'player', text: 'Победа!' }),
         ]),
       });
     } else {
@@ -507,12 +445,7 @@ export function useBattle() {
         phase: 'finished',
         winner: 'enemy',
         log: appendLog(battle.log, [
-          makeLogEntry({
-            turn: battle.turn,
-            type: 'winner',
-            side: 'enemy',
-            text: 'Поражение',
-          }),
+          makeLogEntry({ turn: battle.turn, type: 'winner', side: 'enemy', text: 'Поражение' }),
         ]),
       });
     }
@@ -552,7 +485,6 @@ export function useBattle() {
 
   return {
     battle,
-    attackLine,
     selectedCard,
     selectedDef,
     message,
@@ -564,6 +496,7 @@ export function useBattle() {
     popupOpacity,
     popupScale,
     targetCells,
+    targetBaseCols,
     playerHp,
     enemyHp,
     playerMaxHp,
@@ -583,7 +516,7 @@ export function useBattle() {
     closeLog: () => setShowLog(false),
     openLog: () => setShowLog(true),
     closeInspect: () => setInspected(null),
-    clearTargets: () => setTargetCells([]),
+    clearTargets: () => { setTargetCells([]); setTargetBaseCols([]); },
     goLobby,
     closeCastFx: () => setCastFx(null),
     closeDamagePopup: () => setDamagePopup(null),
@@ -592,15 +525,10 @@ export function useBattle() {
 
 function summarizeSummon(value: string): string {
   switch (value) {
-    case 'repair_base':
-      return '+3 hp слабейшей ячейке базы';
-    case 'summon_drone_if_alone':
-      return 'если рядом пусто — призвать дрона';
-    case 'shield_self':
-      return '+1 щит себе';
-    case 'shield_aura':
-      return '+1 щит соседям по строке';
-    default:
-      return value;
+    case 'repair_base': return '+3 hp слабейшей ячейке базы';
+    case 'summon_drone_if_alone': return 'если рядом пусто — призвать дрона';
+    case 'shield_self': return '+1 щит себе';
+    case 'shield_aura': return '+1 щит соседям по строке';
+    default: return value;
   }
 }

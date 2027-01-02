@@ -6,16 +6,16 @@ export type MapLocation = {
   name: string;
   description: string;
   type: LocationType;
-  distance: number; // топливо на полёт
+  distance: number;
   position: { x: number; z: number };
-  color: number; // hex
+  color: number;
   botDifficulty: 'easy' | 'normal' | 'hard';
   colonyIncomePerHour: number;
 };
 
 /**
- * Локации карты.
- * Планеты — враги (после победы — колония). Станции — мирные (торговля, защита).
+ * Локации разнесены нелинейно (спираль/волна), чтобы 3D-сцена читалась.
+ * Дистанция для топлива — `distance`, а позиция на сцене — `position` (не зависит от дистанции).
  */
 export const MAP_LOCATIONS: MapLocation[] = [
   {
@@ -35,7 +35,7 @@ export const MAP_LOCATIONS: MapLocation[] = [
     description: 'Торговая станция на орбите газового гиганта.',
     type: 'station',
     distance: 8,
-    position: { x: 4, z: -3 },
+    position: { x: 10, z: -5 },
     color: 0x5b9dff,
     botDifficulty: 'easy',
     colonyIncomePerHour: 0,
@@ -46,7 +46,7 @@ export const MAP_LOCATIONS: MapLocation[] = [
     description: 'Пустынный мир с ценными рудами.',
     type: 'planet',
     distance: 12,
-    position: { x: -5, z: -5 },
+    position: { x: -12, z: -8 },
     color: 0xf59e0b,
     botDifficulty: 'normal',
     colonyIncomePerHour: 25,
@@ -57,7 +57,7 @@ export const MAP_LOCATIONS: MapLocation[] = [
     description: 'Карликовая планета, богатая льдом.',
     type: 'planet',
     distance: 18,
-    position: { x: 7, z: -7 },
+    position: { x: 16, z: -14 },
     color: 0x94a3b8,
     botDifficulty: 'normal',
     colonyIncomePerHour: 35,
@@ -68,7 +68,7 @@ export const MAP_LOCATIONS: MapLocation[] = [
     description: 'Военный форпост. Здесь можно получить задания.',
     type: 'station',
     distance: 22,
-    position: { x: -8, z: -8 },
+    position: { x: -18, z: -16 },
     color: 0xa855f7,
     botDifficulty: 'normal',
     colonyIncomePerHour: 0,
@@ -79,7 +79,7 @@ export const MAP_LOCATIONS: MapLocation[] = [
     description: 'Ледяная станция, забытая корпорацией.',
     type: 'planet',
     distance: 28,
-    position: { x: 10, z: -9 },
+    position: { x: 22, z: -22 },
     color: 0x3b82f6,
     botDifficulty: 'hard',
     colonyIncomePerHour: 50,
@@ -90,7 +90,7 @@ export const MAP_LOCATIONS: MapLocation[] = [
     description: 'Раскалённый мир рядом с красным гигантом.',
     type: 'planet',
     distance: 38,
-    position: { x: -10, z: -10 },
+    position: { x: -24, z: -24 },
     color: 0xef4444,
     botDifficulty: 'hard',
     colonyIncomePerHour: 70,
@@ -101,7 +101,7 @@ export const MAP_LOCATIONS: MapLocation[] = [
     description: 'Радиоактивные пустоши. Только для отчаянных.',
     type: 'planet',
     distance: 50,
-    position: { x: 12, z: -12 },
+    position: { x: 28, z: -30 },
     color: 0xfbbf24,
     botDifficulty: 'hard',
     colonyIncomePerHour: 100,

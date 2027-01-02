@@ -2,6 +2,7 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Image } from 'expo-image';
 import { ThemedText } from '@/components/themed-text';
+import { Icon } from '@/components/ui/icon';
 import { CARD_DEFS } from '@/game/starter-data';
 import { getCardIcon } from '@/game/card-icons';
 import type { CardInstance } from '@/game/types';
@@ -55,18 +56,24 @@ export function CardTile({ card, onPress, disabled }: Props) {
       <ThemedText
         key={`tile-name-${card.instanceId}`}
         type="caption"
-        style={{ color: theme.text, fontWeight: '700', textAlign: 'center' }}
+        style={{ color: theme.text, fontWeight: '700', textAlign: 'center', fontSize: 10 }}
         numberOfLines={2}
       >
         {def.name}
       </ThemedText>
       <View style={styles.statsRow}>
-        <ThemedText type="caption" style={{ color: theme.danger, fontWeight: '700' }}>
-          ⚔{def.attack}
-        </ThemedText>
-        <ThemedText type="caption" style={{ color: theme.success, fontWeight: '700' }}>
-          ♥{def.health}
-        </ThemedText>
+        <View style={styles.statPair}>
+          <Icon name="attack" size={18} color={theme.danger} />
+          <ThemedText type="caption" style={{ color: theme.danger, fontWeight: '700', fontSize: 11 }}>
+            {def.attack}
+          </ThemedText>
+        </View>
+        <View style={styles.statPair}>
+          <Icon name="health" size={18} color={theme.success} />
+          <ThemedText type="caption" style={{ color: theme.success, fontWeight: '700', fontSize: 11 }}>
+            {def.health}
+          </ThemedText>
+        </View>
       </View>
       {card.stars > 0 && (
         <ThemedText
@@ -100,10 +107,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     overflow: 'hidden',
   },
-  icon: {
-    width: '80%',
-    height: '80%',
-  },
+  icon: { width: '80%', height: '80%' },
   fallbackCircle: {
     width: 36,
     height: 36,
@@ -113,7 +117,12 @@ const styles = StyleSheet.create({
   },
   statsRow: {
     flexDirection: 'row',
-    gap: 4,
+    gap: 6,
     alignItems: 'center',
+  },
+  statPair: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
   },
 });

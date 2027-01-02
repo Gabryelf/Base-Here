@@ -11,7 +11,6 @@ import { BattleHintOverlay } from '@/components/battle/battle-hint-overlay';
 import { BattleCastOverlay } from '@/components/battle/battle-cast-overlay';
 import { BattleLogSheet } from '@/components/battle/battle-log-sheet';
 import { BattleResultOverlay } from '@/components/battle/battle-result-overlay';
-import { AttackLineOverlay } from '@/components/battle/attack-line-overlay';
 import { AvatarDetailSheet } from '@/components/avatar-detail-sheet';
 import { useBattle } from '@/hooks/use-battle';
 import { useTheme } from '@/hooks/use-theme';
@@ -24,20 +23,9 @@ export default function BattleScreen() {
 
   if (!b.activeDeck || b.activeDeck.cardInstanceIds.length === 0) {
     return (
-      <View
-        style={[
-          styles.root,
-          {
-            backgroundColor: theme.background,
-            paddingTop: insets.top + Spacing.four,
-            padding: Spacing.four,
-          },
-        ]}
-      >
+      <View style={[styles.root, { backgroundColor: theme.background, paddingTop: insets.top + Spacing.four, padding: Spacing.four }]}>
         <Panel>
-          <ThemedText key="no-deck-title" type="subtitle">
-            Нет активной колоды
-          </ThemedText>
+          <ThemedText key="no-deck-title" type="subtitle">Нет активной колоды</ThemedText>
           <ThemedText key="no-deck-desc" type="small" themeColor="textSecondary">
             Собери колоду из 10–30 карт в разделе «Колоды» и сделай её активной.
           </ThemedText>
@@ -50,19 +38,8 @@ export default function BattleScreen() {
 
   if (!b.battle) {
     return (
-      <View
-        style={[
-          styles.root,
-          {
-            backgroundColor: theme.background,
-            paddingTop: insets.top + Spacing.four,
-            padding: Spacing.four,
-          },
-        ]}
-      >
-        <ThemedText key="loading" type="subtitle">
-          Загрузка боя…
-        </ThemedText>
+      <View style={[styles.root, { backgroundColor: theme.background, paddingTop: insets.top + Spacing.four, padding: Spacing.four }]}>
+        <ThemedText key="loading" type="subtitle">Загрузка боя…</ThemedText>
       </View>
     );
   }
@@ -87,6 +64,7 @@ export default function BattleScreen() {
         onOpenLog={b.openLog}
         onSurrender={b.goLobby}
         onEndTurn={b.endTurn}
+        targetBaseCols={b.targetBaseCols}
       />
 
       {enemyBasePopup && (
@@ -95,18 +73,14 @@ export default function BattleScreen() {
           style={[
             styles.basePopup,
             {
-              top: insets.top + 90,
-              right: 20 + enemyBasePopup.col * 40,
+              top: insets.top + 80,
+              left: `${(enemyBasePopup.col + 0.5) * 20}%`,
               opacity: b.popupOpacity,
-              transform: [{ scale: b.popupScale }],
+              transform: [{ scale: b.popupScale }, { translateX: '-50%' }],
             },
           ]}
         >
-          <ThemedText
-            key={`enemy-base-popup-${enemyBasePopup.id}`}
-            type="subtitle"
-            style={{ color: theme.danger, fontWeight: '900' }}
-          >
+          <ThemedText key={`enemy-base-popup-${enemyBasePopup.id}`} type="subtitle" style={{ color: theme.danger, fontWeight: '900' }}>
             -{enemyBasePopup.amount}
           </ThemedText>
         </Animated.View>
@@ -115,12 +89,7 @@ export default function BattleScreen() {
       <View style={styles.mainOuter}>
         <View style={styles.main}>
           <View style={styles.fieldBlock}>
-            <ThemedText
-              key="enemy-field-label"
-              type="caption"
-              themeColor="textSecondary"
-              style={{ marginBottom: 2 }}
-            >
+            <ThemedText key="enemy-field-label" type="caption" themeColor="textSecondary" style={{ marginBottom: 2 }}>
               Поле противника
             </ThemedText>
             <BattleCanvas
@@ -161,8 +130,6 @@ export default function BattleScreen() {
               popupOpacity={b.popupOpacity}
             />
           </View>
-
-          <AttackLineOverlay line={b.attackLine} />
         </View>
       </View>
 
@@ -184,18 +151,14 @@ export default function BattleScreen() {
           style={[
             styles.basePopup,
             {
-              bottom: insets.bottom + 200,
-              left: 20 + playerBasePopup.col * 40,
+              bottom: insets.bottom + 190,
+              left: `${(playerBasePopup.col + 0.5) * 20}%`,
               opacity: b.popupOpacity,
-              transform: [{ scale: b.popupScale }],
+              transform: [{ scale: b.popupScale }, { translateX: '-50%' }],
             },
           ]}
         >
-          <ThemedText
-            key={`player-base-popup-${playerBasePopup.id}`}
-            type="subtitle"
-            style={{ color: theme.danger, fontWeight: '900' }}
-          >
+          <ThemedText key={`player-base-popup-${playerBasePopup.id}`} type="subtitle" style={{ color: theme.danger, fontWeight: '900' }}>
             -{playerBasePopup.amount}
           </ThemedText>
         </Animated.View>
@@ -205,12 +168,7 @@ export default function BattleScreen() {
 
       {b.message && (
         <View pointerEvents="none" style={[styles.messageOverlay, { bottom: insets.bottom + 130 }]}>
-          <View
-            style={[
-              styles.messageBox,
-              { backgroundColor: theme.background, borderColor: theme.border },
-            ]}
-          >
+          <View style={[styles.messageBox, { backgroundColor: theme.background, borderColor: theme.border }]}>
             <ThemedText key={`msg-${b.message}`} type="caption" themeColor="textSecondary">
               {b.message}
             </ThemedText>
@@ -228,18 +186,10 @@ export default function BattleScreen() {
         onClose={b.closeInspect}
       />
 
-      <BattleLogSheet
-        visible={b.showLog}
-        log={b.battle.log}
-        onClose={b.closeLog}
-      />
+      <BattleLogSheet visible={b.showLog} log={b.battle.log} onClose={b.closeLog} />
 
       {b.showResult && b.battle.winner && (
-        <BattleResultOverlay
-          winner={b.battle.winner}
-          rewards={b.battle.rewards}
-          onClose={b.goLobby}
-        />
+        <BattleResultOverlay winner={b.battle.winner} rewards={b.battle.rewards} onClose={b.goLobby} />
       )}
     </View>
   );

@@ -14,7 +14,8 @@ type Props = {
   onRotationChange?: (angle: number) => void;
   onPlanetPress?: (planetId: string) => void;
   fromPlanetPosition?: { x: number; z: number };
-  /** Минимальный размер (fallback). Реальный — из onLayout */
+  /** Планета, на которую смотрит камера (по тапу/карточке). */
+  focusedPlanetId?: string | null;
   size?: number;
 };
 
@@ -27,6 +28,7 @@ export function MapScene3D({
   onRotationChange,
   onPlanetPress,
   fromPlanetPosition,
+  focusedPlanetId,
   size = 300,
 }: Props) {
   const sceneRef = useRef<THREE.Scene | null>(null);
@@ -46,34 +48,31 @@ export function MapScene3D({
   const flightRef = useRef<Flight | null>(null);
   const planetsRef = useRef<Planet[]>(planets);
   const sizeRef = useRef(size);
+  const focusedRef = useRef<THREE.Vector3 | null>(null);
+  const focusTargetRef = useRef<{ x: number; z: number } | null>(null);
   const dragRef = useRef({ startX: 0, startY: 0, lastX: 0, moved: false });
 
   const [layoutSize, setLayoutSize] = useState(size);
 
+  useEffect(() => { rotationRef.current = rotationAngle; }, [rotationAngle]);
+  useEffect(() => { shipProgressRef.current = shipProgress; }, [shipProgress]);
+  useEffect(() => { fromPosRef.current = fromPlanetPosition; }, [fromPlanetPosition]);
+  useEffect(() => { flightRef.current = flight; }, [flight]);
+  useEffect(() => { planetsRef.current = planets; }, [planets]);
+  useEffect(() => { sizeRef.current = layoutSize; }, [layoutSize]);
+
   useEffect(() => {
-    rotationRef.current = rotationAngle;
-  }, [rotationAngle]);
-  useEffect(() => {
-    shipProgressRef.current = shipProgress;
-  }, [shipProgress]);
-  useEffect(() => {
-    fromPosRef.current = fromPlanetPosition;
-  }, [fromPlanetPosition]);
-  useEffect(() => {
-    flightRef.current = flight;
-  }, [flight]);
-  useEffect(() => {
-    planetsRef.current = planets;
-  }, [planets]);
-  useEffect(() => {
-    sizeRef.current = layoutSize;
-  }, [layoutSize]);
+    if (!focusedPlanetId) {
+      focusTargetRef.current = null;
+      return;
+    }
+    const p = planets.find((x) => x.id === focusedPlanetId);
+    if (p) focusTargetRef.current = { x: p.position.x, z: p.position.z };
+  }, [focusedPlanetId, planets]);
 
   function handleLayout(e: LayoutChangeEvent) {
     const w = e.nativeEvent.layout.width;
-    if (w > 0 && Math.abs(w - layoutSize) > 2) {
-      setLayoutSize(w);
-    }
+    if (w > 0 && Math.abs(w - layoutSize) > 2) setLayoutSize(w);
   }
 
   const onContextCreate = (gl: ExpoWebGLRenderingContext) => {
@@ -110,12 +109,7 @@ export function MapScene3D({
       positions[i * 3 + 2] = (Math.random() - 0.5) * 80 - 10;
     }
     starGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    const starMat = new THREE.PointsMaterial({
-      color: 0xffffff,
-      size: 0.15,
-      transparent: true,
-      opacity: 0.8,
-    });
+    const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.15, transparent: true, opacity: 0.8 });
     const stars = new THREE.Points(starGeo, starMat);
     scene.add(stars);
 
@@ -125,10 +119,7 @@ export function MapScene3D({
 
     for (const p of planets) {
       const radius = p.type === 'station' ? 0.8 : 1.4;
-      const geo =
-        p.type === 'station'
-          ? new THREE.OctahedronGeometry(radius)
-          : new THREE.SphereGeometry(radius, 24, 16);
+      const geo = p.type === 'station' ? new THREE.OctahedronGeometry(radius) : new THREE.SphereGeometry(radius, 24, 16);
       const mat = new THREE.MeshStandardMaterial({
         color: p.color,
         roughness: 0.6,
@@ -147,15 +138,7 @@ export function MapScene3D({
       if (p.type === 'planet' && p.id !== currentPlanetId) {
         const ring = new THREE.Mesh(
           new THREE.TorusGeometry(radius * 1.6, 0.08, 8, 32),
-          new THREE.MeshStandardMaterial({
-            color: p.color,
-            roughness: 0.4,
-            metalness: 0.6,
-            emissive: p.color,
-            emissiveIntensity: 0.2,
-            transparent: true,
-            opacity: 0.5,
-          }),
+          new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.4, metalness: 0.6, emissive: p.color, emissiveIntensity: 0.2, transparent: true, opacity: 0.5 }),
         );
         ring.rotation.x = Math.PI / 2;
         ring.position.set(p.position.x, 0, p.position.z);
@@ -165,12 +148,7 @@ export function MapScene3D({
       if (p.id === currentPlanetId) {
         const halo = new THREE.Mesh(
           new THREE.SphereGeometry(radius * 1.25, 16, 12),
-          new THREE.MeshBasicMaterial({
-            color: 0x22c55e,
-            transparent: true,
-            opacity: 0.15,
-            wireframe: true,
-          }),
+          new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.15, wireframe: true }),
         );
         halo.position.set(p.position.x, 0, p.position.z);
         staticGroup.add(halo);
@@ -179,19 +157,12 @@ export function MapScene3D({
 
     const renderer = new THREE.WebGLRenderer({
       // @ts-ignore
-      canvas: {
-        width,
-        height,
-        style: {},
-        addEventListener: () => {},
-        removeEventListener: () => {},
-      },
+      canvas: { width, height, style: {}, addEventListener: () => {}, removeEventListener: () => {} },
       context: gl,
     } as any);
     renderer.setSize(width, height, false);
     renderer.setPixelRatio(1);
     rendererRef.current = renderer;
-
     clockRef.current = new THREE.Clock();
 
     const loop = () => {
@@ -200,30 +171,34 @@ export function MapScene3D({
       stars.rotation.y = t * 0.01;
       if (staticGroupRef.current) {
         staticGroupRef.current.children.forEach((child, idx) => {
-          if (child instanceof THREE.Mesh && child.userData.planetId) {
-            child.rotation.y = t * 0.2 + idx * 0.5;
-          }
+          if (child instanceof THREE.Mesh && child.userData.planetId) child.rotation.y = t * 0.2 + idx * 0.5;
         });
       }
 
+      // Фокус камеры: центр или выбранная планета
+      const focus = focusTargetRef.current;
       const angle = rotationRef.current;
       const dist = 24;
-      camera.position.set(Math.sin(angle) * dist, 16, Math.cos(angle) * dist);
-      camera.lookAt(0, 0, -6);
+      const tx = focus?.x ?? 0;
+      const tz = focus?.z ?? -6;
+      if (!focusedRef.current) focusedRef.current = new THREE.Vector3(tx, 0, tz);
+      else {
+        focusedRef.current.x += (tx - focusedRef.current.x) * 0.08;
+        focusedRef.current.z += (tz - focusedRef.current.z) * 0.08;
+      }
+      camera.position.set(
+        focusedRef.current.x + Math.sin(angle) * dist,
+        16,
+        focusedRef.current.z + Math.cos(angle) * dist,
+      );
+      camera.lookAt(focusedRef.current.x, 0, focusedRef.current.z);
 
       const f = flightRef.current;
       if (shipMeshRef.current && flightGroupRef.current && f) {
-        const { from, to } = computeShipSegment(
-          f,
-          planetsRef.current,
-          shipProgressRef.current,
-          fromPosRef.current,
-        );
+        const { from, to } = computeShipSegment(f, planetsRef.current, shipProgressRef.current, fromPosRef.current);
         if (from && to) {
           const lerp = shipProgressRef.current;
-          const x = from.x + (to.x - from.x) * lerp;
-          const z = from.z + (to.z - from.z) * lerp;
-          shipMeshRef.current.position.set(x, 0.5, z);
+          shipMeshRef.current.position.set(from.x + (to.x - from.x) * lerp, 0.5, from.z + (to.z - from.z) * lerp);
         }
       }
 
@@ -239,15 +214,9 @@ export function MapScene3D({
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
       try {
         const gl = glRef.current;
-        if (gl) {
-          gl.endFrameEXP?.();
-          const ext = (gl as any).getExtension?.('WEBGL_lose_context');
-          ext?.loseContext?.();
-        }
+        if (gl) { gl.endFrameEXP?.(); const ext = (gl as any).getExtension?.('WEBGL_lose_context'); ext?.loseContext?.(); }
       } catch {}
-      try {
-        rendererRef.current?.dispose();
-      } catch {}
+      try { rendererRef.current?.dispose(); } catch {}
       rendererRef.current = null;
       sceneRef.current = null;
       cameraRef.current = null;
@@ -258,19 +227,14 @@ export function MapScene3D({
   useEffect(() => {
     const scene = sceneRef.current;
     if (!scene) return;
-
     if (flightGroupRef.current) {
       scene.remove(flightGroupRef.current);
       flightGroupRef.current.traverse((obj) => {
-        if (obj instanceof THREE.Mesh) {
-          obj.geometry.dispose();
-          (obj.material as THREE.Material).dispose();
-        }
+        if (obj instanceof THREE.Mesh) { obj.geometry.dispose(); (obj.material as THREE.Material).dispose(); }
       });
       flightGroupRef.current = null;
       shipMeshRef.current = null;
     }
-
     if (!flight) return;
 
     const group = new THREE.Group();
@@ -279,22 +243,13 @@ export function MapScene3D({
 
     const targetPlanet = planets.find((p) => p.id === flight.planetId);
     const points: THREE.Vector3[] = [];
-    for (const cp of flight.path) {
-      points.push(new THREE.Vector3(cp.position.x, 0, cp.position.z));
-    }
-    if (targetPlanet) {
-      points.push(new THREE.Vector3(targetPlanet.position.x, 0, targetPlanet.position.z));
-    }
+    for (const cp of flight.path) points.push(new THREE.Vector3(cp.position.x, 0, cp.position.z));
+    if (targetPlanet) points.push(new THREE.Vector3(targetPlanet.position.x, 0, targetPlanet.position.z));
 
     if (points.length >= 2) {
       const lineGeo = new THREE.BufferGeometry().setFromPoints(points);
-      const lineMat = new THREE.LineBasicMaterial({
-        color: 0x5b9dff,
-        transparent: true,
-        opacity: 0.7,
-      });
-      const line = new THREE.Line(lineGeo, lineMat);
-      group.add(line);
+      const lineMat = new THREE.LineBasicMaterial({ color: 0x5b9dff, transparent: true, opacity: 0.7 });
+      group.add(new THREE.Line(lineGeo, lineMat));
     }
 
     flight.path.forEach((cp, idx) => {
@@ -303,13 +258,7 @@ export function MapScene3D({
       const isCurrent = idx === flight.currentCheckpointIdx;
       const sphere = new THREE.Mesh(
         new THREE.SphereGeometry(isCurrent ? 0.35 : 0.25, 12, 8),
-        new THREE.MeshStandardMaterial({
-          color,
-          emissive: color,
-          emissiveIntensity: isCurrent ? 1.0 : passed ? 0.3 : 0.5,
-          transparent: !isCurrent && !passed,
-          opacity: isCurrent ? 1 : passed ? 0.5 : 0.7,
-        }),
+        new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: isCurrent ? 1.0 : passed ? 0.3 : 0.5, transparent: !isCurrent && !passed, opacity: isCurrent ? 1 : passed ? 0.5 : 0.7 }),
       );
       sphere.position.set(cp.position.x, 0.4, cp.position.z);
       group.add(sphere);
@@ -317,13 +266,7 @@ export function MapScene3D({
 
     const shipMesh = new THREE.Mesh(
       new THREE.BoxGeometry(0.6, 0.3, 0.9),
-      new THREE.MeshStandardMaterial({
-        color: 0x5b9dff,
-        emissive: 0x5b9dff,
-        emissiveIntensity: 0.4,
-        metalness: 0.7,
-        roughness: 0.3,
-      }),
+      new THREE.MeshStandardMaterial({ color: 0x5b9dff, emissive: 0x5b9dff, emissiveIntensity: 0.4, metalness: 0.7, roughness: 0.3 }),
     );
     const startPos = computeShipSegment(flight, planets, 0, fromPosRef.current);
     shipMesh.position.set(startPos.from.x, 0.5, startPos.from.z);
@@ -331,26 +274,16 @@ export function MapScene3D({
     shipMeshRef.current = shipMesh;
 
     return () => {
-      if (flightGroupRef.current) {
-        scene.remove(flightGroupRef.current);
-        flightGroupRef.current = null;
-      }
+      if (flightGroupRef.current) { scene.remove(flightGroupRef.current); flightGroupRef.current = null; }
     };
   }, [flight, planets]);
 
   function onGrant(e: GestureResponderEvent) {
-    dragRef.current = {
-      startX: e.nativeEvent.pageX,
-      startY: e.nativeEvent.pageY,
-      lastX: e.nativeEvent.pageX,
-      moved: false,
-    };
+    dragRef.current = { startX: e.nativeEvent.pageX, startY: e.nativeEvent.pageY, lastX: e.nativeEvent.pageX, moved: false };
   }
   function onMove(e: GestureResponderEvent) {
     const dx = e.nativeEvent.pageX - dragRef.current.lastX;
-    if (Math.abs(e.nativeEvent.pageX - dragRef.current.startX) > 5) {
-      dragRef.current.moved = true;
-    }
+    if (Math.abs(e.nativeEvent.pageX - dragRef.current.startX) > 5) dragRef.current.moved = true;
     dragRef.current.lastX = e.nativeEvent.pageX;
     if (dragRef.current.moved) {
       const newAngle = rotationRef.current + dx * 0.01;
@@ -361,21 +294,17 @@ export function MapScene3D({
   function onRelease(e: GestureResponderEvent) {
     if (!dragRef.current.moved) handleTap(e);
   }
-
   function handleTap(e: GestureResponderEvent) {
     if (!onPlanetPress) return;
     const camera = cameraRef.current;
     if (!camera) return;
-
     const { locationX, locationY } = e.nativeEvent;
     const w = sizeRef.current;
     const h = sizeRef.current;
     const ndcX = (locationX / w) * 2 - 1;
     const ndcY = -((locationY / h) * 2 - 1);
-
     const raycaster = new THREE.Raycaster();
     raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
-
     const meshes = Array.from(planetMeshesRef.current.values());
     const intersects = raycaster.intersectObjects(meshes, false);
     if (intersects.length > 0) {
@@ -400,35 +329,22 @@ export function MapScene3D({
   );
 }
 
-function computeShipSegment(
-  flight: Flight,
-  planets: Planet[],
-  progress: number,
-  fromPlanetPosition?: { x: number; z: number },
-): { from: { x: number; z: number }; to: { x: number; z: number } } {
+function computeShipSegment(flight: Flight, planets: Planet[], progress: number, fromPlanetPosition?: { x: number; z: number }) {
   const targetPlanet = planets.find((p) => p.id === flight.planetId);
   const targetPos = targetPlanet?.position ?? { x: 0, z: 0 };
-
   if (flight.currentCheckpointIdx < 0) {
     const cp0 = flight.path[0]?.position ?? targetPos;
     const from = fromPlanetPosition ?? cp0;
     return { from, to: cp0 };
   }
-
   const idx = flight.currentCheckpointIdx;
   const cp = flight.path[idx];
   const nextCp = flight.path[idx + 1];
-
   if (!cp) return { from: targetPos, to: targetPos };
   if (nextCp) return { from: cp.position, to: nextCp.position };
   return { from: cp.position, to: targetPos };
 }
 
 const styles = StyleSheet.create({
-  wrap: {
-    flex: 1,
-    overflow: 'hidden',
-    backgroundColor: '#04060f',
-    borderRadius: 12,
-  },
+  wrap: { flex: 1, overflow: 'hidden', backgroundColor: '#04060f', borderRadius: 12 },
 });
