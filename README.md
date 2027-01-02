@@ -42,10 +42,8 @@
 
 <div align="center">
 
-|:---:|:---:|:---:|:---:|
 | <img src="docs/screens/001.png" width="200" /> | <img src="docs/screens/002.png" width="200" /> | <img src="docs/screens/003.png" width="200" /> | <img src="docs/screens/004.png" width="200" /> |
 
-|:---:|:---:|:---:|:---:|
 | <img src="docs/screens/005.png" width="200" /> | <img src="docs/screens/006.png" width="200" /> | <img src="docs/screens/007.png" width="200" /> | <img src="docs/screens/009.png" width="200" /> |
 
 </div>
