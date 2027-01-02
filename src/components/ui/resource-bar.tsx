@@ -15,8 +15,8 @@ function Chip({ icon, value, color }: { icon: string; value: number; color: stri
         { backgroundColor: theme.backgroundElement, borderColor: theme.border },
       ]}
     >
-      <Icon name={icon} size={14} color={color} />
-      <ThemedText type="caption" style={{ fontWeight: '700' }}>
+      <Icon name={icon} size={28} color={color} />
+      <ThemedText type="smallBold" style={{ fontWeight: '700' }}>
         {value}
       </ThemedText>
     </View>
@@ -46,9 +46,9 @@ const styles = StyleSheet.create({
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
+    gap: 4,
     paddingHorizontal: Spacing.two,
-    paddingVertical: 2,
+    paddingVertical: 4,
     borderRadius: 999,
     borderWidth: 1,
   },

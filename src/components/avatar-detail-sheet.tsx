@@ -1,6 +1,6 @@
 // src/components/avatar-detail-sheet.tsx
 import { Image } from 'expo-image';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Sheet } from '@/components/ui/sheet';
 import { ThemedText } from '@/components/themed-text';
 import { CARD_DEFS } from '@/game/starter-data';
@@ -49,32 +49,20 @@ function describeTrigger(value: string): string {
 
 function describePriority(p: string): string {
   switch (p) {
-    case 'base':
-      return 'база противника';
-    case 'strongest_avatar':
-      return 'сильнейший аватар врага';
-    case 'weakest_avatar':
-      return 'слабейший аватар врага';
-    case 'random_avatar':
-      return 'случайный аватар врага';
-    default:
-      return p;
+    case 'base': return 'база противника';
+    case 'strongest_avatar': return 'сильнейший аватар врага';
+    case 'weakest_avatar': return 'слабейший аватар врага';
+    case 'random_avatar': return 'случайный аватар врага';
+    default: return p;
   }
 }
 
-export function AvatarDetailSheet({
-  visible,
-  defId,
-  currentAtk,
-  currentHp,
-  onClose,
-}: Props) {
+export function AvatarDetailSheet({ visible, defId, currentAtk, currentHp, onClose }: Props) {
   const theme = useTheme();
   const def = defId ? CARD_DEFS[defId] : null;
   if (!def) return null;
   const color = RARITY_COLOR[def.rarity] ?? theme.accent;
   const iconSource = getCardIcon(def.id);
-
   const hints: string[] = [];
   if (def.onSummon !== 'none') hints.push(`При появлении: ${describeTrigger(def.onSummon)}`);
   if (def.onDeath !== 'none') hints.push(`При гибели: ${describeTrigger(def.onDeath)}`);
@@ -84,16 +72,10 @@ export function AvatarDetailSheet({
   if (def.alternative !== def.priority) {
     hints.push(`Иначе: ${describePriority(def.alternative)}`);
   }
-
   return (
-    <Sheet visible={visible} onClose={onClose} centered>
-      <View style={{ padding: Spacing.four, gap: Spacing.three, alignItems: 'center' }}>
-        <View
-          style={[
-            styles.iconWrap,
-            { backgroundColor: color + '22', borderColor: color },
-          ]}
-        >
+    <Sheet visible={visible} onClose={onClose}>
+      <View style={{ gap: Spacing.three, alignItems: 'center' }}>
+        <View style={[styles.iconWrap, { backgroundColor: color + '22', borderColor: color }]}>
           {iconSource ? (
             <Image source={iconSource} style={styles.icon} contentFit="contain" />
           ) : (
@@ -127,26 +109,11 @@ export function AvatarDetailSheet({
         </ThemedText>
         <View style={{ alignSelf: 'stretch', gap: 4 }}>
           {hints.map((h, i) => (
-            <ThemedText
-              key={`hint-${def.id}-${i}`}
-              type="caption"
-              themeColor="textSecondary"
-            >
+            <ThemedText key={`hint-${def.id}-${i}`} type="caption" themeColor="textSecondary">
               • {h}
             </ThemedText>
           ))}
         </View>
-        <Pressable
-          onPress={onClose}
-          style={[
-            styles.closeBtn,
-            { backgroundColor: theme.backgroundSelected, borderColor: theme.border },
-          ]}
-        >
-          <ThemedText key="close" type="smallBold">
-            Закрыть
-          </ThemedText>
-        </Pressable>
       </View>
     </Sheet>
   );
@@ -171,11 +138,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.one,
     borderRadius: Radius.pill,
-  },
-  closeBtn: {
-    paddingHorizontal: Spacing.five,
-    paddingVertical: Spacing.two,
-    borderRadius: Radius.md,
-    borderWidth: 1,
   },
 });

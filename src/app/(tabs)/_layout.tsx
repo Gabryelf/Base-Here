@@ -65,11 +65,11 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
-        name="decks"
+        name="build"
         options={{
-          title: 'Колоды',
+          title: 'Строительство',
           tabBarIcon: ({ focused, color }) => (
-            <TabIcon focused={focused} glyph="📚" tabKey="decks" label="Колоды" color={color} />
+            <TabIcon focused={focused} glyph="🏗" tabKey="build" label="Строительство" color={color} />
           ),
         }}
       />
@@ -100,6 +100,8 @@ export default function TabsLayout() {
           ),
         }}
       />
+      {/* Скрываем старый tab decks — файл decks.tsx остаётся, но не в табах */}
+      <Tabs.Screen name="decks" options={{ href: null }} />
     </Tabs>
   );
 }

@@ -1,32 +1,54 @@
 <div align="center">
 
-<img src="https://img.shields.io/badge/version-0.2.3-4f9eff?style=for-the-badge" alt="version" />
-<img src="https://img.shields.io/badge/Expo-SDK%2058-000020?style=for-the-badge&logo=expo&logoColor=white" alt="expo" />
-<img src="https://img.shields.io/badge/React%20Native-0.76-61dafb?style=for-the-badge&logo=react&logoColor=white" alt="react-native" />
-<img src="https://img.shields.io/badge/TypeScript-5.x-3178c6?style=for-the-badge&logo=typescript&logoColor=white" alt="ts" />
-<img src="https://img.shields.io/badge/license-MIT-22c55e?style=for-the-badge" alt="license" />
+<img src="docs/promo/logo.gif" alt="Cosmic Colonies" width="220" />
 
-<br />
+# Cosmic Colonies
+
+**Коллекционная карточная стратегия о борьбе за колонии в космосе.**
+
+[![Expo](https://img.shields.io/badge/Expo-SDK%2058-000020?logo=expo)](https://expo.dev)
+[![React Native](https://img.shields.io/badge/React%20Native-0.76-61dafb?logo=react)](https://reactnative.dev)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5-3178c6?logo=typescript)](https://www.typescriptlang.org)
+[![Three.js](https://img.shields.io/badge/Three.js-0.160-000000?logo=three.js)](https://threejs.org)
+
+</div>
+
+---
+
+## 🚀 О игре
+
+**Cosmic Colonies** — пошаговая карточная стратегия. Ты — командир отряда колонистов.
+Собирай коллекцию карт-аватаров, строй колоды, нанимай героев-капитанов, исследуй
+планеты и защищай свои колонии в бою 5×5.
+
+[Возможности](docs/archive/GAMEPLAY.md) · [Быстрый старт](docs/archive/INSTALL.md) · [Структура](docs/archive/STRUCTURE.md) · [Роадмап](docs/archive/ROADMAP.md)
 
 <img src="https://img.shields.io/badge/🎴_Коллекционная_ККИ-3D_поле_5×5-5b9dff?style=for-the-badge" alt="genre" />
 <img src="https://img.shields.io/badge/🚀_Автономный_клиент-offline_first-22c55e?style=for-the-badge" alt="offline" />
 <img src="https://img.shields.io/badge/⚔_PvE_и_PvP-пошаговые_бои-ef4444?style=for-the-badge" alt="pvp" />
 
-# 🌌 Base Here
-# Cosmic Colonies
+## 🎮 Механики
 
-**Коллекционная карточная стратегия о борьбе за колонии в далёком космосе.**
+- **Бой 5×5** — пошаговый, поле у каждого игрока, база из 5 ячеек по 10 hp.
+- **Карты-аватары** — статы, спелы, навыки, триггеры (появление / гибель / перемещение), приоритеты атак.
+- **Герои** — капитан с пассивкой; открывается синергией (5 разных карт одной редкости).
+- **Колоды** — 10–30 карт, одна колода на героя.
+- **Флот** — корабли с апгрейдами (3 уровня): +hp базы, −расход топлива, +резерв колоды.
+- **Карта** — полёты за топливо, чекпоинты с мини-играми, колонии с доходом.
+- **Магазин** — рынок обмена ресурсов и бустеры карт.
+- **Экономика** — кредиты, топливо, провизия, материалы, экипировка.
 
-Собирай колоды, улучшай флот, исследуй планеты и сражайся с ботами и другими игроками
-за право владеть колониями. Пошаговые бои на поле 5×5, базы с пятью ячейками, пассивные
-навыки и активные спелы аватаров — всё в одном автономном клиенте на React Native.
+## 📸 Скриншоты
 
-[Возможности](docs/archive/GAMEPLAY.md) · [Быстрый старт](docs/archive/INSTALL.md) · [Структура](docs/archive/STRUCTURE.md) · [Роадмап](docs/archive/ROADMAP.md)
+<div align="center">
 
+|:---:|:---:|:---:|:---:|
+| <img src="docs/screens/001.png" width="200" /> | <img src="docs/screens/002.png" width="200" /> | <img src="docs/screens/003.png" width="200" /> | <img src="docs/screens/004.png" width="200" /> |
+
+|:---:|:---:|:---:|:---:|
+| <img src="docs/screens/005.png" width="200" /> | <img src="docs/screens/006.png" width="200" /> | <img src="docs/screens/007.png" width="200" /> | <img src="docs/screens/009.png" width="200" /> |
 
 </div>
-
----
 
 ## 📖 Лор
 
@@ -79,90 +101,11 @@
 
 ---
 
-## 🎯 Ключевые механики
+## 📁 Структура
 
-### Бой
+См. `INSTRUCTIONS.md` — полный контекст для разработчика.
 
-- Поле **5×5** для каждого игрока (низ — игрок, верх — враг).
-- **База** — 5 ячеек (по столбцам), 10 hp.
-- **Рука** — 3 карты. Выбирается **одна**, остальные возвращаются в колоду.
-- **Каст** — только в **доступную строку** (строка 0 — всегда; N — если в N-1 занято ≥2).
-- **Ходы**: каст → «Закончить ход» → аватары бьют → бот кастует → аватары бота бьют → новый ход.
-- **Победа** — все 5 ячеек базы противника = 0.
-
-### Триггеры аватаров
-
-| Триггер | Что делает |
-|---|---|
-| `onSummon` | При появлении: `repair_base`, `summon_drone_if_alone`, `shield_self`, `shield_aura` |
-| `onDeath` | При гибели: `return_to_deck`, `draw_random`, `shuffle_from_discard`, `heal_ally` |
-| `onMove` | При перемещении: `heal_self`, `buff_atk`, `shield_self` |
-
-### Цели атак
-
-- `priority` — куда бьёт в приоритете (`base`, `strongest_avatar`, `weakest_avatar`, `random_avatar`)
-- `alternative` — куда бьёт, если приоритет недоступен
-
-### Триггеры событий на карте
-
-- **Враги**: `race` (гонка), `battle` (схватка), `negotiation` (переговоры)
-- **Мирные**: `trade` (торг), `defend` (защита станции), `escort` (сопровождение)
-
----
-
-## 🎨 Стиль и дух
-
-- **Градиентные фоны вкладок** — каждая вкладка имеет свой визуал (пользовательские PNG).
-- **3D-модели** — корабли из примитивов (модульная система `ship-builder` + `ship-configs`), аватары — 2D-иконки с редкостной обводкой.
-- **Тёмная тема** — космос, звёзды, неон.
-- **Компактность** — инфо-кнопки вместо длинных описаний, модалки для деталей.
-
----
-
-## 🗺 Роадмап
-
-- [x] **v0.0.1** — Каркас: навигация, 5 вкладок, хранилище, UI-кит
-- [x] **v0.0.2** — Редактор колоды
-- [x] **v0.0.3** — Карта, полёт, колонии
-- [x] **v0.0.4** — Боевое поле 2D
-- [x] **v0.0.5** — Попытка 3D-поля (откатили)
-- [x] **v0.0.6–0.0.7** — Триггеры, приоритеты атак, магазин
-- [x] **v0.0.8** — Рука, каст-анимация, всплывающий урон
-- [x] **v0.0.9** — Стабильность редактора колоды
-- [x] **v0.1.0** — Флот, магазин (рынок + бустеры), станции
-- [x] **v0.1.1** — Адаптивность, семантика руки
-- [x] **v0.1.2** — Лог боя
-- [x] **v0.1.3** — Рефакторинг (useBattle, components/battle/*), иконки табов
-- [x] **v0.1.4** — Семантика руки (одна карта), подсказка не перекрывает поле
-- [x] **v0.1.5** — Подсветка цели, урон по аватарам, щит, лог-фильтры
-- [x] **v0.1.6** — Коллекция 4×3, герои, синергия, пассивки
-- [x] **v0.1.7** — Дефолтная колода герою, автосоздание
-- [x] **v0.1.8** — Флот: 3D-сцена, апгрейды, листание
-- [x] **v0.1.9** — Модульные корабли, покупка, линия атаки
-- [x] **v0.2.0** — 3D-карта, чекпоинты, 6 типов событий, мини-игры
-- [x] **v0.2.1** — Плавный полёт, прогресс-бар, вращение камеры, 3D-тапы
-- [x] **v0.2.2** — Компактный UI, градиент табов, общий хедер, фиксы 3D, модалки карт
-- [x] **v0.2.3** — Адаптивная 3D-сцена, анимация листания, карты в бою, герои-карусель
-- [ ] **v0.2.4** — Анимация каста (улучшение), всплывающий урон по площади, полировка мини-игр
-- [ ] **v0.2.5** — Фоны вкладок (PNG), иконки бустеров, иконки героев
-- [ ] **v0.3.0** — Сервер, БД, онлайн PvP
-- [ ] **v0.3.1** — APK-сборка (EAS), оффлайн-режим
-- [ ] **v0.4.0** — Раскачка героя (опыт, уровни)
-- [ ] **v0.5.0** — Звуки и музыка
-
----
 
 ## 📄 Лицензия
 
-MIT © Команда Cosmic Colonies
-
----
-
-<div align="center">
-
-
-<img src="https://img.shields.io/badge/Status-Active_Development-22c55e?style=flat-square" alt="status" />
-<img src="https://img.shields.io/badge/Code_Coverage-Soon-94a3b8?style=flat-square" alt="coverage" />
-<img src="https://img.shields.io/badge/Coffee_Consumed-∞-6f4e37?style=flat-square" alt="coffee" />
-
-</div>
+MIT

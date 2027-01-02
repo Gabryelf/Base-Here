@@ -2,6 +2,7 @@
 import { useRef, useState } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
 import { Image } from 'expo-image';
+import { useRouter } from 'expo-router';
 import { ScreenShell } from '@/components/screen-shell';
 import { Panel } from '@/components/ui/panel';
 import { Button } from '@/components/ui/button';
@@ -12,29 +13,71 @@ import { HeroDetailsSheet } from '@/components/hero/hero-details-sheet';
 import { InfoSheet } from '@/components/ui/info-sheet';
 import { useProfileStore } from '@/game/store';
 import { CARD_DEFS, HERO_DEFS } from '@/game/starter-data';
-import { getHeroIcon } from '@/game/icon-config';
-import { HERO_UNLOCK_COUNT } from '@/game/types';
+import { getHeroIcon, getUiIcon } from '@/game/icon-config';
+import { HERO_UNLOCK_COUNT, DECK_SIZE, DECK_MAX_SIZE } from '@/game/types';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { CardInstance, HeroDef } from '@/game/types';
 
-type SubTab = 'collection' | 'hero';
+type SubTab = 'collection' | 'hero' | 'decks';
+
+function SubTabIcon({
+  tab,
+  active,
+}: {
+  tab: SubTab;
+  active: boolean;
+}) {
+  const theme = useTheme();
+  const map: Record<SubTab, { icon: string; emoji: string }> = {
+    collection: { icon: 'units', emoji: '🃏' },
+    hero: { icon: 'heroes', emoji: '👤' },
+    decks: { icon: 'decks', emoji: '📚' },
+  };
+  const { icon, emoji } = map[tab];
+  const src = getUiIcon(icon);
+  return (
+    <View
+      style={[
+        styles.subTabBtn,
+        {
+          backgroundColor: active ? theme.accent : theme.backgroundElement,
+          borderColor: theme.border,
+        },
+      ]}
+    >
+      {src ? (
+        <Image
+          source={src}
+          style={{ width: 36, height: 36, opacity: active ? 1 : 0.7 }}
+          contentFit="contain"
+        />
+      ) : (
+        <ThemedText type="title" style={{ fontSize: 28, opacity: active ? 1 : 0.7 }}>
+          {emoji}
+        </ThemedText>
+      )}
+    </View>
+  );
+}
 
 export default function CollectionScreen() {
   const theme = useTheme();
+  const router = useRouter();
   const collection = useProfileStore((s) => s.profile.collection);
   const resources = useProfileStore((s) => s.profile.resources);
   const heroes = useProfileStore((s) => s.profile.heroes);
   const activeHeroId = useProfileStore((s) => s.profile.activeHeroId);
   const setActiveHero = useProfileStore((s) => s.setActiveHero);
   const decks = useProfileStore((s) => s.profile.decks);
+  const activeDeckId = useProfileStore((s) => s.profile.activeDeckId);
+  const setActiveDeck = useProfileStore((s) => s.setActiveDeck);
   const [tab, setTab] = useState<SubTab>('collection');
   const [selectedCard, setSelectedCard] = useState<CardInstance | null>(null);
   const [selectedHero, setSelectedHero] = useState<HeroDef | null>(null);
   const [showInfo, setShowInfo] = useState(false);
   const [heroIdx, setHeroIdx] = useState(0);
   const heroShift = useRef(new Animated.Value(0)).current;
-
   const visibleHeroes = HERO_DEFS.slice(
     Math.max(0, Math.min(heroIdx - 1, HERO_DEFS.length - 3)),
     Math.max(0, Math.min(heroIdx - 1, HERO_DEFS.length - 3)) + 3,
@@ -57,20 +100,17 @@ export default function CollectionScreen() {
       }).start();
     });
   }
-
   function prevHero() {
     animateHero(-1, () => setHeroIdx((i) => (i - 1 + HERO_DEFS.length) % HERO_DEFS.length));
   }
   function nextHero() {
     animateHero(1, () => setHeroIdx((i) => (i + 1) % HERO_DEFS.length));
   }
-
   function handleHeroPress(heroId: string) {
     const hero = heroes.find((h) => h.heroId === heroId);
     if (!hero?.unlocked) return;
     setActiveHero(heroId);
   }
-
   function upgradeSelected() {
     if (!selectedCard) return;
     const inst = collection.find((c) => c.instanceId === selectedCard.instanceId);
@@ -106,36 +146,11 @@ export default function CollectionScreen() {
   return (
     <ScreenShell onInfoPress={() => setShowInfo(true)} tabKey="collection">
       <View style={styles.tabsRow}>
-        <Pressable
-          onPress={() => setTab('collection')}
-          style={[
-            styles.tabBtn,
-            { backgroundColor: tab === 'collection' ? theme.accent : theme.backgroundElement, borderColor: theme.border },
-          ]}
-        >
-          <ThemedText
-            key={`tab-coll-${tab}`}
-            type="smallBold"
-            style={{ color: tab === 'collection' ? theme.accentText : theme.text }}
-          >
-            Коллекция
-          </ThemedText>
-        </Pressable>
-        <Pressable
-          onPress={() => setTab('hero')}
-          style={[
-            styles.tabBtn,
-            { backgroundColor: tab === 'hero' ? theme.accent : theme.backgroundElement, borderColor: theme.border },
-          ]}
-        >
-          <ThemedText
-            key={`tab-hero-${tab}`}
-            type="smallBold"
-            style={{ color: tab === 'hero' ? theme.accentText : theme.text }}
-          >
-            Герой
-          </ThemedText>
-        </Pressable>
+        {(['collection', 'hero', 'decks'] as SubTab[]).map((t) => (
+          <Pressable key={t} onPress={() => setTab(t)} style={{ flex: 1 }}>
+            <SubTabIcon tab={t} active={tab === t} />
+          </Pressable>
+        ))}
       </View>
 
       {tab === 'collection' && (
@@ -156,7 +171,6 @@ export default function CollectionScreen() {
               {HERO_DEFS[heroIdx].name} · {HERO_DEFS[heroIdx].description}
             </ThemedText>
           </Panel>
-
           <View style={styles.carousel}>
             <Pressable
               onPress={prevHero}
@@ -164,7 +178,6 @@ export default function CollectionScreen() {
             >
               <ThemedText type="subtitle">‹</ThemedText>
             </Pressable>
-
             <Animated.View style={[styles.cardsRow, { transform: [{ translateX: heroShift }] }]}>
               {visibleHeroes.map((def) => {
                 const state = heroes.find((h) => h.heroId === def.id);
@@ -215,7 +228,6 @@ export default function CollectionScreen() {
                 );
               })}
             </Animated.View>
-
             <Pressable
               onPress={nextHero}
               style={[styles.arrowBtn, { backgroundColor: theme.backgroundSelected, borderColor: theme.border }]}
@@ -226,6 +238,74 @@ export default function CollectionScreen() {
         </>
       )}
 
+      {tab === 'decks' && (
+        <>
+          {decks.length === 0 && (
+            <Panel>
+              <ThemedText type="small" themeColor="textSecondary">
+                У тебя пока нет колод. Открой героя синергией — он получит свою колоду.
+              </ThemedText>
+            </Panel>
+          )}
+          {decks.map((d) => {
+            const isActive = d.id === activeDeckId;
+            const size = d.cardInstanceIds.length;
+            const ready = size >= DECK_SIZE && size <= DECK_MAX_SIZE;
+            const heroDef = HERO_DEFS.find((h) => h.id === d.heroId);
+            return (
+              <Panel key={d.id} style={styles.deckPanel}>
+                <View style={styles.deckHeader}>
+                  <View style={{ flex: 1 }}>
+                    <ThemedText key={`name-${d.id}-${isActive}`} type="smallBold">
+                      {d.name}
+                      {isActive ? ' · активная' : ''}
+                    </ThemedText>
+                    <ThemedText key={`hero-${d.id}`} type="caption" themeColor="textSecondary">
+                      Герой: {heroDef?.name ?? d.heroId}
+                    </ThemedText>
+                    <ThemedText
+                      key={`count-${d.id}-${size}`}
+                      type="caption"
+                      themeColor="textSecondary"
+                    >
+                      {size}/{DECK_MAX_SIZE} карт
+                      {!ready ? ` · нужно ≥${DECK_SIZE}` : ready && !isActive ? ' · готова' : ''}
+                    </ThemedText>
+                  </View>
+                  {isActive && (
+                    <View style={[styles.badge, { backgroundColor: theme.accent }]}>
+                      <ThemedText
+                        key={`active-badge-${d.id}`}
+                        type="caption"
+                        style={{ color: theme.accentText, fontWeight: '700' }}
+                      >
+                        В БОЙ
+                      </ThemedText>
+                    </View>
+                  )}
+                </View>
+                <View style={styles.actions}>
+                  <Button
+                    label="Редактировать"
+                    variant="secondary"
+                    onPress={() => router.push({ pathname: '/deck-editor', params: { id: d.id } })}
+                    style={{ flex: 1 }}
+                  />
+                  {!isActive && ready && (
+                    <Button
+                      key={`activate-${d.id}`}
+                      label="Сделать активной"
+                      onPress={() => setActiveDeck(d.id)}
+                      style={{ flex: 1 }}
+                    />
+                  )}
+                </View>
+              </Panel>
+            );
+          })}
+        </>
+      )}
+
       <CardDetailsSheet
         visible={!!selectedCard}
         card={selectedCard}
@@ -233,7 +313,6 @@ export default function CollectionScreen() {
         onUpgrade={canUpgradeSelected ? upgradeSelected : undefined}
         canUpgrade={canUpgradeSelected}
       />
-
       <HeroDetailsSheet
         visible={!!selectedHero}
         hero={selectedHero}
@@ -243,10 +322,10 @@ export default function CollectionScreen() {
           setSelectedHero(null);
         }}
       />
-
       <InfoSheet visible={showInfo} title="Коллекция" onClose={() => setShowInfo(false)}>
         <ThemedText type="small">Тап по карте — открыть увеличенную карту.</ThemedText>
         <ThemedText type="small">Тап по герою — открыть описание, нанять (если открыт).</ThemedText>
+        <ThemedText type="small">Подвкладка «Колода» — редактирование колод по героям.</ThemedText>
         <ThemedText type="small">Герои открываются синергией: 5 разных карт одной редкости.</ThemedText>
       </InfoSheet>
     </ScreenShell>
@@ -255,13 +334,15 @@ export default function CollectionScreen() {
 
 const styles = StyleSheet.create({
   tabsRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
-  tabBtn: {
-    flex: 1,
+  subTabBtn: {
+    width: '100%',
     paddingVertical: Spacing.two,
     paddingHorizontal: Spacing.two,
     borderRadius: Radius.md,
     borderWidth: 1,
     alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 56,
   },
   grid: {
     flexDirection: 'row',
@@ -311,4 +392,8 @@ const styles = StyleSheet.create({
     paddingVertical: 1,
     borderRadius: 6,
   },
+  deckPanel: { gap: Spacing.two },
+  deckHeader: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  badge: { paddingHorizontal: Spacing.two, paddingVertical: 1, borderRadius: 999 },
+  actions: { flexDirection: 'row', gap: Spacing.two },
 });
